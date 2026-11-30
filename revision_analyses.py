@@ -492,6 +492,17 @@ def finder_other_subsets(ann, excl, scan_index):
 
 
 # ------------------------------------------------------------------------------ main
+def safe(label, fn, *a):
+    """Run one analysis; if it fails (e.g. an older code copy), report it and carry on with the rest."""
+    try:
+        return fn(*a)
+    except Exception as e:                      # noqa: BLE001
+        import traceback
+        print(f"!! {label} skipped: {type(e).__name__}: {e}")
+        traceback.print_exc()
+        return {"skipped": f"{type(e).__name__}: {e}"}
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     ann = pd.read_csv(C.ANNOTATIONS_CSV)
@@ -502,31 +513,32 @@ def main():
 
     for name in [n for n in ("cv_pooled", "development") if n in sets]:
         print(f"\n== {name}: calibration")
-        cal = calibration(sets, name, ann, excl, scan_index)
+        cal = safe("calibration", calibration, sets, name, ann, excl, scan_index)
         res[f"calibration_{name}"] = cal
-        plot_reliability(cal, os.path.join(OUT, f"reliability_{name}.png"),
-                         "Five-fold CV, pooled" if name == "cv_pooled" else "Development fold, subset 9")
+        if "skipped" not in cal:
+            safe("reliability plot", plot_reliability, cal, os.path.join(OUT, f"reliability_{name}.png"),
+                 "Five-fold CV, pooled" if name == "cv_pooled" else "Development fold, subset 9")
         print(f"== {name}: triage")
         df = sets[name]["test"].reset_index(drop=True)
-        r, _ = triage_auroc(df, sets[name].get("plain"))
-        res[f"triage_auroc_{name}"] = r
-        res[f"triage_displayed_{name}"] = {
-            f"{rate} FP/scan": triage_displayed(df, thresholds(sets, name, ann, excl, scan_index, rate)) for rate in (1, 8)}
+        res[f"triage_auroc_{name}"] = safe("triage AUROC", lambda: triage_auroc(df, sets[name].get("plain"))[0])
+        res[f"triage_displayed_{name}"] = safe("triage at operating points", lambda: {
+            f"{rate} FP/scan": triage_displayed(df, thresholds(sets, name, ann, excl, scan_index, rate)) for rate in (1, 8)})
         print(f"== {name}: size and gate (per nodule)")
         nod = per_nodule(df, ann)
         nod.to_csv(os.path.join(OUT, f"per_nodule_{name}.csv"), index=False)
-        res[f"size_{name}"] = size_stats(nod)
-        plot_bland_altman(nod, os.path.join(OUT, f"bland_altman_{name}.png"),
-                          "Five-fold CV" if name == "cv_pooled" else "Development fold")
+        res[f"size_{name}"] = safe("size", size_stats, nod)
+        safe("Bland-Altman plot", plot_bland_altman, nod, os.path.join(OUT, f"bland_altman_{name}.png"),
+             "Five-fold CV" if name == "cv_pooled" else "Development fold")
     if cv:
         res["triage_auroc_per_fold"] = {f"fold{k}": triage_auroc(sets[f"fold{k}"]["test"])[0] for k in cv}
-        plot_triage(sets, cv, os.path.join(OUT, "triage_cv.png"))
+        safe("triage plot", plot_triage, sets, cv, os.path.join(OUT, "triage_cv.png"))
     print("\n== LUNA25 subgroups")
-    res["luna25"] = luna25()
+    res["luna25"] = safe("LUNA25", luna25)
     print("== finder on subsets it was not tuned on")
-    res["finder_other_subsets"] = finder_other_subsets(ann, excl, scan_index)
+    res["finder_other_subsets"] = safe("finder", finder_other_subsets, ann, excl, scan_index)
     print("== seeds, architectures, TTA vs MC")
-    res.update(seeds_and_arch(ann, excl, scan_index))
+    r = safe("seeds/architectures", seeds_and_arch, ann, excl, scan_index)
+    res.update(r if "skipped" not in r else {"seeds_and_arch": r})
 
     json.dump(res, open(os.path.join(OUT, "revision_results.json"), "w"), indent=1, default=float)
     print("\nDONE ->", OUT)
