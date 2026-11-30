@@ -79,18 +79,21 @@ class _HomeScreenState extends State<HomeScreen> {
                 const SizedBox(height: 6),
                 Text(plan['general_guidance'] ?? ''),
                 const SizedBox(height: 10),
-                Row(children: [
-                  const Icon(Icons.event, size: 20),
-                  const SizedBox(width: 6),
-                  Expanded(child: Text('Suggested next scan: ${plan['suggested_next_scan_date']}',
-                      style: const TextStyle(fontWeight: FontWeight.w600))),
-                ]),
-                Text('(${plan['date_source']})', style: t.textTheme.bodySmall),
+                if (plan['suggested_next_scan_date'] != null) ...[
+                  Row(children: [
+                    const Icon(Icons.event, size: 20),
+                    const SizedBox(width: 6),
+                    Expanded(child: Text('Next scan (set by your doctor): ${plan['suggested_next_scan_date']}',
+                        style: const TextStyle(fontWeight: FontWeight.w600))),
+                  ]),
+                  Text('(${plan['date_source']})', style: t.textTheme.bodySmall),
+                ],
                 const SizedBox(height: 6),
                 Text(plan['important'] ?? '', style: t.textTheme.bodySmall),
                 const SizedBox(height: 8),
                 Wrap(spacing: 8, children: [
-                  FilledButton.tonal(onPressed: () => _remind(plan['suggested_next_scan_date']), child: const Text('Remind me')),
+                  if (plan['suggested_next_scan_date'] != null)
+                    FilledButton.tonal(onPressed: () => _remind(plan['suggested_next_scan_date']), child: const Text('Remind me')),
                   OutlinedButton(onPressed: widget.onAsk, child: const Text('Ask the assistant')),
                 ]),
               ]),

@@ -2,7 +2,10 @@
 sampling, augmentation, loss, training budget and inference as MSGF-Net (only the network differs).
 
     resnet3d18   3D ResNet-18 (Hara et al. 2018 style, standard stride-2 stem + max-pool), 32 mm cube, ~33 M parameters
-    resnet25d    2.5D ResNet-18: axial + coronal + sagittal centre planes of the 3 HU windows (9 channels)
+    resnet3d18s  3D ResNet-18 with a small-input stem (3x3x3 conv, stride 1, no max-pool), as usual for 32^3
+                 inputs; layer 4 then sees 4^3 voxels instead of 1 (added in the revision, reviewer M2)
+    resnet25d    2.5D ResNet-18: axial + coronal + sagittal centre planes of the 3 HU windows (9 channels);
+                 already uses the small-input stem (3x3 conv, stride 1, no max-pool): 32 -> 32 -> 16 -> 8 -> 4
     cnn3d        plain 3D CNN (4 conv blocks + max-pooling), the classic FP-reduction baseline
 All use the local 32 mm view only and the same classification + diameter heads as MSGF-Net
 (so TTA, MC dropout, calibration and the evaluation code apply unchanged).
@@ -11,7 +14,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-ARCHS = ("resnet3d18", "resnet25d", "cnn3d")
+ARCHS = ("resnet3d18", "resnet3d18s", "resnet25d", "cnn3d")
 
 
 class _Heads(nn.Module):
@@ -76,9 +79,9 @@ def _resnet18_body(cin, dim, widths=(64, 128, 256, 512), standard_stem=False):
 
 
 class ResNet3D18(_Heads):
-    def __init__(self, in_ch=3, dropout=0.3):
+    def __init__(self, in_ch=3, dropout=0.3, standard_stem=True):
         super().__init__()
-        self.body, c = _resnet18_body(in_ch, 3, standard_stem=True)
+        self.body, c = _resnet18_body(in_ch, 3, standard_stem=standard_stem)
         self._init_heads(c, dropout)
 
     def features(self, local, context=None):
@@ -122,6 +125,8 @@ def build_baseline(cfg):
     arch, in_ch, dp = cfg["arch"], cfg["in_ch"], cfg["dropout"]
     if arch == "resnet3d18":
         return ResNet3D18(in_ch, dp)
+    if arch == "resnet3d18s":
+        return ResNet3D18(in_ch, dp, standard_stem=False)
     if arch == "resnet25d":
         return ResNet25D(in_ch, dp)
     if arch == "cnn3d":

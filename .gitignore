@@ -62,3 +62,8 @@ venv/
 .pytest_cache/
 models_all.zip
 _models_pack/
+paper/_docx_build/
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.log

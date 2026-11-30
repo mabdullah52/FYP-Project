@@ -35,7 +35,9 @@ from sklearn.metrics import average_precision_score, roc_auc_score
 import config as C
 
 FOLDS = {1: ((0, 1), 2), 2: ((2, 3), 4), 3: ((4, 5), 6), 4: ((6, 7), 8), 5: ((8, 9), 0)}
-ARCH_LABEL = {"msgf": "MSGF-Net", "cnn3d": "Plain 3D CNN", "resnet3d18": "3D ResNet-18", "resnet25d": "2.5D ResNet-18"}
+ARCH_LABEL = {"msgf": "MSGF-Net", "cnn3d": "Plain 3D CNN", "resnet3d18": "3D ResNet-18", "resnet25d": "2.5D ResNet-18",
+              "resnet3d18s": "3D ResNet-18 (small stem)", "msgf_last": "MSGF-Net (fixed 30 epochs)"}
+# "<arch>_last" = same network trained for the full 30 epochs and the final model kept (no early stopping)
 OUT = os.path.join(C.WORK_DIR, "cv5")
 
 
@@ -50,8 +52,11 @@ def eval_dir(arch, k, subset, smoke=False):
 # ------------------------------------------------------------------ run one architecture
 def train_fold(arch, k, smoke):
     tests, val = FOLDS[k]
-    cmd = [sys.executable, "train.py", "--name", run_name(arch, k, smoke), "--arch", arch,
+    real = arch[:-len("_last")] if arch.endswith("_last") else arch
+    cmd = [sys.executable, "train.py", "--name", run_name(arch, k, smoke), "--arch", real,
            "--test-subsets", ",".join(map(str, tests)), "--val-subset", str(val), "--resume"]
+    if arch.endswith("_last"):
+        cmd += ["--select", "last"]
     if smoke:
         cmd += ["--epochs", "1", "--samples-per-epoch", "1024"]
     print(f"\n=== fold {k}/5 ({ARCH_LABEL.get(arch, arch)}): training, test subsets {tests}, validation subset {val}",
@@ -300,7 +305,8 @@ def plot(curves):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    colors = {"msgf": "#2a78d6", "cnn3d": "#eb6834", "resnet3d18": "#52514e", "resnet25d": "#8a8780"}
+    colors = {"msgf": "#2a78d6", "cnn3d": "#eb6834", "resnet3d18": "#52514e", "resnet25d": "#8a8780",
+              "resnet3d18s": "#52514e", "msgf_last": "#1b9e77"}
     fig, ax = plt.subplots(figsize=(5, 3.6), dpi=200)
     for arch, ((fppi, sens), froc) in curves.items():
         ax.plot(np.clip(fppi, 0.1, None), sens, color=colors.get(arch, "#333"), lw=2, drawstyle="steps-post",

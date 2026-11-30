@@ -161,18 +161,22 @@ class Tools:
         cat = max(cats, key=order.index) if cats else "1"
         text, months = PLAN[cat]
         base = datetime.fromisoformat((s.get("released_at") or s["date"])[:19]).date()
-        due, source = _add_months(base, months), "general guideline (size-based Lung-RADS)"
-        # the DOCTOR's written interval always overrides the size-based guideline
+        # A follow-up DATE is only ever taken from the radiologist's own instruction. The size-based
+        # estimate is unvalidated, so it may explain the general guideline but never sets a date.
+        due, source = None, None
+        text = "Your doctor will tell you when your next scan should be. " + text
         doc = _doctor_interval(s.get("impression") or "")
         if doc:
             n, unit = doc
             due = (base + timedelta(weeks=n)) if unit == "week" else _add_months(base, n * (12 if unit == "year" else 1))
             text = f"Your doctor advised a repeat scan in {n} {unit}{'s' if n > 1 else ''}."
             source = "your doctor's instructions"
-        return {"category_by_size": cat, "general_guidance": text, "suggested_next_scan_date": due.isoformat(),
+        return {"category_by_size": cat, "general_guidance": text,
+                "suggested_next_scan_date": due.isoformat() if due else None,
                 "date_source": source, "doctor_impression": s.get("impression"),
                 "important": "Your doctor's impression and instructions always come first." if doc else
-                             "This is general guidance. Your doctor's impression and instructions always come first."}
+                             "No follow-up date has been set by your doctor yet. Please ask your doctor; "
+                             "do not plan a scan from this general guidance alone."}
 
     def explain_term(self, term):
         t = term.lower().strip()
@@ -364,11 +368,15 @@ class OfflineBrain:
                                  "worry as a question to your doctor?")
             elif it == "plan":
                 p = tools.get_followup_plan()
-                if p.get("category_by_size"):
-                    parts.append(f"**Next step:** {p['general_guidance']} A suggested date for your next scan is "
+                if p.get("category_by_size") and p.get("suggested_next_scan_date"):
+                    parts.append(f"**Next step:** {p['general_guidance']} Your next scan is due on "
                                  f"**{_nice(p['suggested_next_scan_date'])}**. {p['important']}"
                                  + (f"\n\nYour doctor wrote: “{p['doctor_impression']}”" if p.get("doctor_impression") else "")
                                  + "\n\nSay **“remind me”** and I will set a reminder for it.")
+                elif p.get("category_by_size"):
+                    parts.append(f"**Next step:** {p['important']}"
+                                 + (f"\n\nYour doctor wrote: “{p['doctor_impression']}”" if p.get("doctor_impression") else "")
+                                 + "\n\nI can send your doctor a message asking about the follow-up date.")
                 else:
                     parts.append(p["plan"])
             elif it == "remind":

@@ -1,6 +1,8 @@
 % =====================================================================================
 %  MSGF-Net paper - compile on Overleaf (IEEEtran is built in) with pdfLaTeX + BibTeX.
-%  Final version for supervisor review (Nov 2026).
+%  Revision 1 (Nov 2026): revised after the sponsor review (see response letter).
+%  Red [PENDING: ...] marks are numbers that come from revision_analyses.py and
+%  41_REVISION_GPU_RUNS.bat; they are filled in before submission.
 % =====================================================================================
 \IfFileExists{IEEEtran.cls}{\documentclass[conference]{IEEEtran}}{%
   \documentclass[10pt,twocolumn]{article}\usepackage[margin=0.7in]{geometry}}
@@ -26,7 +28,7 @@
 
 \begin{document}
 
-\title{Calibrated, Uncertainty-Aware Pulmonary Nodule False-Positive Reduction with Multi-Window Scale-Gated 3D Fusion and Size Estimation}
+\title{Calibrated, Size- and Uncertainty-Aware False-Positive Reduction for Pulmonary Nodules: A Five-Fold Evaluation on All LUNA16 Scans}
 
 \author{\IEEEauthorblockN{Abdullah Asim, Hussnain Khalid and Rabia Masood$^{*}$}
 \IEEEauthorblockA{Department of Computer Sciences, Bahria University Lahore Campus, Lahore, Pakistan\\
@@ -36,7 +38,7 @@ $^{*}$Corresponding author: Rabia Masood (rabiamasood.bulc@bahria.edu.pk)}}
 \maketitle
 
 \begin{abstract}
-False-positive reduction is the stage of a lung-screening computer-aided detection (CAD) system that decides which of hundreds of candidate locations per CT scan are real pulmonary nodules. Most recent work optimises accuracy on re-balanced 2D patch sets and outputs only a class label, which neither reflects screening performance nor tells the radiologist how much to trust a mark or how large the nodule is. We propose MSGF-Net, a compact (3.35\,M parameter) 3D network that encodes each candidate with three Hounsfield-unit windows, analyses a 32\,mm local view and a 48\,mm context view in two residual squeeze-excitation streams, and fuses them with a scale-gated fusion block in which context recalibrates local features and a learned per-channel gate mixes the two scales. A diameter-regression head is trained jointly through homoscedastic-uncertainty weighting, and inference combines 8-view test-time augmentation with Monte-Carlo dropout on the classification head, followed by Platt calibration fitted on a validation subset. In five-fold patient-level cross-validation on all 888 LUNA16 scans (1{,}186 nodules, every one of 754{,}975 candidates scored by a model that never saw its scan) MSGF-Net reaches a competition performance metric (CPM) of 0.877 (95\% CI 0.856--0.895; per fold 0.861--0.889), with 90.1\% sensitivity at 1 and 96.3\% at 8 false positives per scan. This places it above three of the four FP-reduction systems of the LUNA16 challenge paper and below the best one (0.908). It additionally estimates nodule diameter with a mean absolute error of 0.81\,mm ($r=0.981$), its calibrated probabilities have an expected calibration error of 0.0002 (0.0307 before calibration), and its predictive uncertainty separates its errors from correct decisions with an AUROC of 0.915; this triage signal was strong in folds whose selected model had trained for 20 or more epochs and weak where early stopping chose an early epoch. Ablations show that these clinically useful outputs come without a measurable loss in detection accuracy. On a development fold, MSGF-Net trained with an identical protocol outperforms a 3D ResNet-18 ($p=0.034$) with one tenth of its parameters and matches a plain 3D CNN of similar size, indicating that much of the accuracy stems from the protocol rather than the architecture alone. Placed behind a training-free candidate finder whose candidates are ranked by Laplacian-of-Gaussian response times a Hessian blobness score, the complete pipeline reaches 92.4\% candidate recall and a CPM of 0.867 (95\% CI 0.800--0.923) from raw CT. Without retraining, at operating points fixed on LUNA16 validation, it detects on average 75.4\% (up to 90.7\%) of 6{,}163 nodules in the independent low-dose screening data of LUNA25. Detection is unchanged with added image noise of up to 50\,HU and keeps a CPM of 0.838 with half of the CT slices removed. Federated averaging across four simulated hospitals that share only model weights raises CPM from 0.665 (one hospital alone) to 0.808, against 0.880 for pooled data. The system is deployed in a clinician workstation with slice-level risk display and Grad-CAM explanations and in a patient application with a guideline-grounded, tool-using assistant.
+False-positive (FP) reduction decides which of the hundreds of candidate locations in a lung-screening CT scan are pulmonary nodules. Most FP-reduction networks return one score per candidate, although a radiologist also needs the nodule size, a probability that can be read at face value, and a sign of when the model is unsure. We study a compact 3D network (MSGF-Net, 3.35\,M parameters) that reads each candidate in three Hounsfield-unit windows at a 32\,mm and a 48\,mm scale, estimates the diameter in a jointly trained head, and returns a Platt-calibrated probability and a predictive uncertainty from test-time augmentation and Monte-Carlo dropout. In five-fold patient-level cross-validation on all 888 LUNA16 scans, where each of the 754{,}975 candidates is scored by a model that never saw its scan, the competition performance metric (CPM) is 0.877 (95\% CI 0.856--0.895), with sensitivities of 90.1\% at 1 and 96.3\% at 8 FPs per scan. This is above four of the five FP-reduction systems of the LUNA16 challenge paper and below the best of them and later methods. The diameter is estimated with a mean absolute error of \pending{MAE per nodule} mm per nodule, and the uncertainty separates errors from correct decisions with an AUROC of 0.915, although this signal was weak in folds whose checkpoint was selected early. On a development fold, ablations and same-protocol baselines showed no measurable accuracy cost for these outputs, and a plain 3D CNN reached a similar CPM. Secondary experiments on that fold cover noisy and incomplete scans, sensitivity at annotated nodule locations in LUNA25, and simulated federated training.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -45,28 +47,28 @@ lung cancer screening, pulmonary nodule, false-positive reduction, LUNA16, uncer
 
 % =====================================================================================
 \section{Introduction}
-Low-dose CT screening reduces lung-cancer mortality by 20\% in high-risk individuals~\cite{nlst2011}, but every screening scan must be searched for small pulmonary nodules, a tedious task in which nodules are missed. CAD systems typically combine a sensitive candidate detector with a false-positive (FP) reduction classifier that rejects the many vessels, scars and pleural structures among the candidates. The LUNA16 challenge~\cite{setio2017luna16} standardised this task on 888 CT scans from LIDC-IDRI~\cite{armato2011lidc} and introduced the competition performance metric (CPM): the mean sensitivity at 1/8, 1/4, 1/2, 1, 2, 4 and 8 FPs per scan.
+Low-dose CT screening reduces lung-cancer mortality by 20\% in high-risk individuals~\cite{nlst2011}, but every screening scan must be searched for small pulmonary nodules, a tedious task in which nodules are missed. Computer-aided detection (CAD) systems usually combine a sensitive candidate detector with an FP-reduction classifier that rejects the many vessels, scars and pleural structures among the candidates~\cite{setio2016multiview}. The LUNA16 challenge~\cite{setio2017luna16} standardised this task on 888 CT scans from LIDC-IDRI~\cite{armato2011lidc} and introduced the CPM: the mean sensitivity at 1/8, 1/4, 1/2, 1, 2, 4 and 8 FPs per scan.
 
-Two gaps motivate this work. First, a considerable part of the recent literature evaluates 2D CNNs on re-balanced, augmented patch sets and reports accuracy~\cite{naseer2022sensors,geetha2022efficientnet,lv2024mifnet}. With roughly 484 negative candidates per positive in LUNA16, patch accuracy says little about FPs per scan; some works also describe the LUNA16 nodule/non-nodule classes as ``benign/malignant'', although LUNA16 contains no malignancy labels. Second, even strong FP-reduction systems such as multilevel contextual 3D CNNs~\cite{dou2017multilevel} output a single score. A radiologist additionally needs to know the nodule \emph{size}, which drives Lung-RADS management~\cite{lungrads2022}, whether the probability can be taken at face value (\emph{calibration}), and when the model is unsure (\emph{uncertainty}).
+Two gaps motivate this work. First, part of the recent literature evaluates 2D CNNs on re-balanced, augmented patch sets and reports accuracy~\cite{naseer2022sensors,lv2024mifnet}; a review of the field notes the same variety of non-comparable protocols~\cite{gu2021survey}. With about 484 negative candidates per positive in LUNA16, patch accuracy says little about FPs per scan, and some works describe the LUNA16 nodule/non-nodule classes as ``benign/malignant'', although LUNA16 has no malignancy labels. Second, strong FP-reduction systems such as multi-view~\cite{setio2016multiview} and multilevel contextual~\cite{dou2017multilevel} CNNs output one score. A radiologist also needs the nodule \emph{size}, which drives Lung-RADS management~\cite{lungrads2022}, a probability that can be taken at face value (\emph{calibration}), and an indication of when the model is unsure (\emph{uncertainty}).
 
 \textbf{Contributions.}
-(1) A scale-gated fusion (SGF) block in which a 48\,mm context descriptor recalibrates the channels of a 32\,mm local feature map and a learned per-channel gate mixes the two scales inside one network; the gate is interpretable and correlates with nodule size.
-(2) Multi-window HU encoding and a jointly trained diameter head (homoscedastic-uncertainty weighting~\cite{kendall2018multitask}) that turn the classifier into a size-aware model.
-(3) Efficient uncertainty-aware inference: 8-view test-time augmentation with Monte-Carlo dropout~\cite{gal2016dropout} applied only to the head (encoders run once per view), Platt calibration~\cite{platt1999} on a validation subset, and an uncertainty-based triage analysis.
-(4) A rigorous protocol: five-fold patient-level cross-validation over all 888 scans with a separate validation subset per fold for early stopping and calibration, every candidate of every test scan scored, CPM with bootstrap confidence intervals and paired significance tests, including honestly reported negative results (hard-negative fine-tuning) and a same-protocol comparison with three standard 2.5D and 3D architectures.
-(5) An end-to-end evaluation from raw CT with our own candidate finder, in which a robust field-of-view-aware lung mask and Hessian blobness ranking raise candidate recall from 53\% to 92\%, and an external validation on 6{,}163 nodules of the independent LUNA25 screening cohort~\cite{luna25}.
-(6) A deployed system: clinician workstation (slice-level risk bar, Grad-CAM, image-based and clinical Brock risk) and patient web and Android app with a guideline-grounded, tool-using assistant.
+(1) A size-, calibration- and uncertainty-aware FP-reduction network: a jointly trained diameter head, Platt calibration~\cite{platt1999} fitted on a held-out subset, and test-time augmentation (TTA) with Monte-Carlo (MC) dropout~\cite{gal2016dropout} applied to the head only, so that 80 probability samples cost 8 encoder passes. The network reads a 32\,mm and a 48\,mm view and mixes them with a scale-gated fusion block; this is a design choice, and we do not claim that it raises detection accuracy.
+(2) A strict evaluation: five-fold patient-level cross-validation over all 888 scans, with every candidate of every test scan scored, bootstrap confidence intervals, paired tests with Holm adjustment, and negative results reported (hard-negative fine-tuning; no accuracy gain from the architecture).
+(3) An analysis of the clinical outputs at the operating points a radiologist would see: calibration of the displayed marks with equal-mass bins, uncertainty-based triage against simple confidence baselines, and per-nodule size agreement around the Lung-RADS size cut-offs.
+(4) An end-to-end evaluation from raw CT with a training-free candidate finder, an engineering contribution built on established Hessian blob filters~\cite{frangi1998vesselness,li2003selective}.
+(5) Secondary experiments on the development fold: noisy and incomplete scans, sensitivity at annotated nodule locations in the LUNA25 screening cohort~\cite{luna25protocol}, and simulated federated training. A research prototype with a clinician workstation and a patient application is described briefly.
 
 % =====================================================================================
 \section{Related Work}
-\textbf{FP reduction on LUNA16.} The challenge paper~\cite{setio2017luna16} reports CPMs between 0.758 and 0.908 for single FP-reduction systems and higher values for combinations of systems; the best single system, CUMedVis, used three 3D CNNs with different receptive fields whose output probabilities were averaged~\cite{dou2017multilevel}. Later work raised CPM further, for example with multi-scale gradual integration of 3D inputs (0.908 on the initial and 0.942 on the extended candidate set)~\cite{kim2019mgicnn} or with an ensemble of single-view 2D CNNs trained on automatically categorised non-nodules (0.922, eight-fold cross-validation on the initial candidates)~\cite{eun2020singleview}. These systems output a nodule score only. MSGF-Net fuses scales at feature level inside one network with a learned gate and adds size, calibration and uncertainty outputs.
-\textbf{2D patch classifiers.} AlexNet/VGG/EfficientNet-type models applied to 2D crops~\cite{naseer2022sensors,geetha2022efficientnet} and multi-scale lightweight designs such as MIFNet~\cite{lv2024mifnet} report high accuracy on balanced patch sets, which is not comparable with CPM.
-\textbf{Segmentation.} Transformer-U-Net hybrids, including federated variants~\cite{turjya2026federated}, address nodule delineation, a complementary task.
-\textbf{Calibration and uncertainty.} Modern networks are over-confident~\cite{guo2017calibration}; MC dropout~\cite{gal2016dropout} and ensembles~\cite{lakshminarayanan2017ensembles} provide predictive uncertainty. These are rarely evaluated for nodule FP reduction, where the strong class imbalance and oversampling during training make raw probabilities especially miscalibrated.
+\textbf{FP reduction on LUNA16.} The challenge paper~\cite{setio2017luna16} reports five single FP-reduction systems, all evaluated on the newest and most sensitive candidate set, with CPMs from 0.758 to 0.908, and higher values for combinations of systems. Among them, DIAG\_CONVNET is the multi-view ConvNet of Setio et al.~\cite{setio2016multiview}, and the best single system, CUMedVis, averaged the outputs of three 3D CNNs with different receptive fields~\cite{dou2017multilevel}. Later work raised CPM further. Multi-scale gradual integration of 3D inputs (MGI-CNN) reached 0.908 on the initial (V1) and 0.942 on the extended (V2) candidate set with five-fold cross-validation~\cite{kim2019mgicnn}, and an ensemble of single-view 2D CNNs trained on automatically categorised non-nodules reached 0.922 on V1 with eight folds~\cite{eun2020singleview}. The public FP-reduction leaderboard~\cite{luna16leaderboard} lists entries up to 0.968, most of them without a published description. These systems output a nodule score only.
+\textbf{End-to-end detection.} Detectors that also generate their own candidates report CPMs of 0.891 (3D Faster R-CNN with a 3D CNN classifier~\cite{ding2017accurate}) and 0.930 (nnDetection~\cite{baumgartner2021nndetection}); our end-to-end result (Section~\ref{sec:e2e}) should be read against these.
+\textbf{2D patch classifiers.} AlexNet/VGG/EfficientNet-type models on 2D crops~\cite{naseer2022sensors} and multi-scale lightweight designs such as MIFNet~\cite{lv2024mifnet} report high accuracy on balanced patch sets, which cannot be compared with CPM.
+\textbf{Blob filters.} Eigenvalues of the Hessian separate spherical from tubular structures; they underlie vessel enhancement~\cite{frangi1998vesselness} and selective nodule enhancement filters for CT~\cite{li2003selective}. Our candidate finder uses this idea to rank its candidates.
+\textbf{Calibration and uncertainty.} Modern networks are over-confident~\cite{guo2017calibration}; MC dropout~\cite{gal2016dropout} and ensembles~\cite{lakshminarayanan2017ensembles} provide predictive uncertainty. These are rarely evaluated for nodule FP reduction, where class imbalance and oversampling during training make raw probabilities miscalibrated.
 
 % =====================================================================================
 \section{Data and Protocol}
-\textbf{LUNA16.} 888 CT scans (slice thickness $\le$2.5\,mm) with 1{,}186 nodules $\ge$3\,mm accepted by at least 3 of 4 radiologists (Table~\ref{tab:data}). We use the 754{,}975 candidates of \texttt{candidates\_V2} (1{,}557 positive). Findings in \texttt{annotations\_excluded} are neither TPs nor FPs, as in the official evaluation. LUNA16 is derived from the public LIDC-IDRI collection~\cite{armato2011lidc} and distributed as MetaImage volumes (\texttt{.mhd}/\texttt{.raw}) in ten subsets with CSV files of reference nodules (world coordinates and diameter) and candidates (coordinates and label), 66.7\,GB in total (Zenodo records 3723295 and 4121926). It is released under the Creative Commons Attribution 4.0 licence (LIDC-IDRI: CC BY 3.0), so no separate permission is needed; we downloaded it from the official challenge site\footnote{\url{https://luna16.grand-challenge.org}} and cite it as required. Its consensus annotations and fixed subsets make results comparable across studies.
+\textbf{LUNA16.} 888 CT scans (slice thickness $\le$2.5\,mm) with 1{,}186 nodules $\ge$3\,mm accepted by at least 3 of 4 radiologists (Table~\ref{tab:data}). We use the 754{,}975 candidates of \texttt{candidates\_V2} (1{,}557 positive), the set used for the challenge results~\cite{setio2017luna16}. Findings in \texttt{annotations\_excluded} are neither TPs nor FPs, as in the official evaluation. Each reference nodule has one diameter, averaged over the readers' annotations that were merged into it~\cite{setio2017luna16}. This is not the Lung-RADS size, the mean of the long- and short-axis diameters measured on one image~\cite{lungrads2022}, so size categories derived from it are approximations.
 
 \begin{table}[t]
 \centering
@@ -88,16 +90,16 @@ Test subsets per fold & 0+1, 2+3, 4+5, 6+7, 8+9\\
 Validation subset per fold & 2, 4, 6, 8, 0\\
 Training per fold & 7 subsets (about 620 scans)\\
 \midrule
-\multicolumn{2}{@{}l}{\emph{Development fold (model selection, analyses)}}\\
+\multicolumn{2}{@{}l}{\emph{Development fold (method design, secondary experiments)}}\\
 Training / validation & subsets 0--7 / subset 8\\
-Test (subset 9) & 88 scans, 105 nodules\\
+Development subset 9 & 88 scans, 105 nodules\\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\textbf{Splits.} All splits follow the official, patient-disjoint subsets, and the code asserts that no scan appears in two parts of a split. The method was developed on one fold: training subsets 0--7, validation subset 8 (early stopping, calibration, model selection) and test subset 9. With the method fixed, we ran five-fold cross-validation as the primary evaluation. Each fold holds out two subsets for testing, uses one further subset for early stopping and Platt calibration, and trains on the remaining seven (Table~\ref{tab:data}), so every scan is tested exactly once by a model that never saw it. The architecture comparison, ablations, robustness, external, federated and end-to-end experiments use the development fold.
+\textbf{Splits.} All splits follow the official, patient-disjoint subsets, and the code asserts that no scan appears in two parts of a split. The method was developed on one fold: training subsets 0--7, validation subset 8 (early stopping, calibration, model selection) and subset~9. Subset~9 was looked at repeatedly during development (variant results in Table~\ref{tab:select}, the design of the candidate finder), so we call it \emph{development data}, not a clean test set. With the method fixed, we ran five-fold cross-validation as the primary evaluation. Each fold holds out two subsets for testing, uses one further subset for early stopping and Platt calibration, and trains on the remaining seven, so every scan is tested exactly once by a model that never saw it. The architecture comparison, ablations, robustness, external, federated and end-to-end experiments use the development fold, with the limits discussed in Section~\ref{sec:power}.
 
-\textbf{Preprocessing.} World coordinates are mapped to voxel indices using origin, spacing \emph{and} direction cosines. For every candidate a $48^3$ cube at 1\,mm isotropic spacing is sampled directly from the original volume by trilinear interpolation, so that scans with different slice thickness yield patches of identical physical size; HU values are clipped to $[-1200, 1200]$ and regions outside the field of view are set to air. For training we keep all positives, 10 ``near-miss'' negatives located 5--25\,mm from a nodule and 30 random negatives per scan (26{,}608 training and 3{,}350 validation patches on the development fold; about 23{,}200 training patches per cross-validation fold). Test scans are \emph{not} sub-sampled: every candidate of every test scan is scored, 754{,}975 candidates over the five folds.
+\textbf{Preprocessing.} World coordinates are mapped to voxel indices using origin, spacing \emph{and} direction cosines. For every candidate a $48^3$ cube at 1\,mm isotropic spacing is sampled from the original volume by trilinear interpolation, so that scans with different slice thickness give patches of the same physical size; HU values are clipped to $[-1200, 1200]$ and regions outside the field of view are set to air. For training we keep all positives, 10 ``near-miss'' negatives 5--25\,mm from a nodule and 30 random negatives per scan (26{,}608 training and 3{,}350 validation patches on the development fold; about 23{,}200 training patches per cross-validation fold). Test scans are \emph{not} sub-sampled: every candidate of every test scan is scored, 754{,}975 candidates over the five folds.
 
 % =====================================================================================
 \section{Method}
@@ -109,8 +111,8 @@ Test (subset 9) & 88 scans, 105 nodules\\
   ar/.style={-{Latex[length=2mm]}}]
 \node[box, fill=gray!10] (in) {Candidate\\48\,mm cube\\(1\,mm voxels)};
 \node[box, right=of in, fill=blue!8] (mw) {Multi-window\\HU encoding\\(3 channels)};
-\node[box, above right=2mm and 8mm of mw, fill=blue!8] (loc) {Local stream\\32$^3$ centre crop\\ResNet-SE};
-\node[box, below right=2mm and 8mm of mw, fill=blue!8] (ctx) {Context stream\\48$^3$ (stride-2 stem)\\ResNet-SE};
+\node[box, above right=2mm and 8mm of mw, fill=blue!8] (loc) {Local stream\\32$^3$ centre crop\\stride-1 stem, ResNet-SE};
+\node[box, below right=2mm and 8mm of mw, fill=blue!8] (ctx) {Context stream\\48$^3$ cube\\\textbf{stride-2 stem}, ResNet-SE};
 \node[box, right=10mm of loc, fill=orange!12] (rec) {Context\\recalibration\\$F_l\odot\sigma(W_r z_c)$};
 \node[box, below=9mm of rec, fill=orange!12] (gate) {Per-channel gate\\$\alpha=\sigma(\mathrm{MLP}[z_l,z_c])$};
 \node[box, right=8mm of gate, fill=orange!12] (fuse) {$z=\alpha z_l+(1-\alpha)z_c$};
@@ -122,18 +124,18 @@ Test (subset 9) & 88 scans, 105 nodules\\
 \draw[ar] (rec) -- node[right]{$z_l$} (gate); \draw[ar] (ctx) -- (gate);
 \draw[ar] (gate) -- (fuse); \draw[ar] (fuse) |- (cls); \draw[ar] (fuse) |- (dia); \draw[ar] (cls) -- (cal);
 \end{tikzpicture}}
-\caption{MSGF-Net. Two 3D residual squeeze-excitation streams analyse a 32\,mm local and a 48\,mm context view; scale-gated fusion (orange) recalibrates local features with the context descriptor and mixes the scales with a learned gate. A classification head (sampled with MC dropout over 8 flipped views and calibrated) and a diameter head share the fused descriptor.}
+\caption{MSGF-Net. Two 3D residual squeeze-excitation streams analyse a 32\,mm local view (stride-1 stem, final map $4^3$) and a 48\,mm context view (stride-2 stem, final map $3^3$); scale-gated fusion (orange) recalibrates local features with the context descriptor and mixes the scales with a learned gate. A classification head (sampled with MC dropout over 8 flipped views and calibrated) and a diameter head share the fused descriptor.}
 \label{fig:arch}
 \end{figure*}
 
 \subsection{Multi-window encoding}
-Each HU cube is mapped to three channels by clipping and scaling to $[0,1]$ with a lung window ($[-1350, 150]$\,HU), a mediastinal window ($[-160, 240]$) and a wide window ($[-1000, 400]$), exposing parenchymal texture and solid-tissue contrast simultaneously.
+Each HU cube is mapped to three channels by clipping and scaling to $[0,1]$ with a lung window ($[-1350, 150]$\,HU), a mediastinal window ($[-160, 240]$) and a wide window ($[-1000, 400]$), which show parenchymal texture and solid-tissue contrast at the same time.
 
 \subsection{Dual-scale encoder}
-The local stream processes the central $32^3$ voxels and the context stream the full $48^3$ cube (stride-2 stem). Each stream is a 3D ResNet~\cite{he2016resnet} with six residual blocks with squeeze-excitation~\cite{hu2018se} (widths 24--48--96--96), producing feature maps $F_l$ and $F_c$ and global descriptors $z_c=\mathrm{GAP}(F_c)$.
+The local stream processes the central $32^3$ voxels with a stride-1 stem, and the context stream the full $48^3$ cube with a stride-2 stem. Each stream is a 3D ResNet~\cite{he2016resnet} with six residual blocks with squeeze-excitation~\cite{hu2018se} (widths 24--48--96--96) and three stride-2 blocks, giving feature maps $F_l$ ($4^3$) and $F_c$ ($3^3$) and the global descriptor $z_c=\mathrm{GAP}(F_c)$.
 
 \subsection{Scale-gated fusion}
-The context descriptor first recalibrates the local channels, $F_l' = F_l\odot\sigma(W_r z_c)$, so that the surrounding anatomy can suppress, for example, round-blob evidence produced by a vessel crossing. With $z_l=\mathrm{GAP}(F_l')$, a per-channel gate decides how much each scale contributes:
+The context descriptor first recalibrates the local channels, $F_l' = F_l\odot\sigma(W_r z_c)$, so that the surrounding anatomy can suppress, for example, round-blob evidence produced by a vessel crossing. With $z_l=\mathrm{GAP}(F_l')$, a per-channel gate sets how much each scale contributes:
 \begin{equation}
 \alpha=\sigma\big(\mathrm{MLP}([z_l; z_c])\big),\qquad z=\alpha\odot z_l+(1-\alpha)\odot z_c .
 \end{equation}
@@ -145,22 +147,22 @@ A classification head (dropout 0.3, FC-64, dropout, FC-1) and a diameter head ($
 \end{equation}
 
 \subsection{Training}
-AdamW (learning rate $10^{-3}$, weight decay $10^{-4}$), one warm-up epoch and cosine decay, batch size 64, 24{,}000 samples per epoch with 25\% positives (sampled with replacement), 30 epochs with early stopping on validation AUC (patience 8). Augmentation: random flips on three axes, 90$^\circ$ in-plane rotations, $\pm$3\,mm shifts and HU scale/offset jitter ($0.97$--$1.03$, $\pm$20\,HU). Training ran in FP32 on a single NVIDIA Quadro P4000 (8\,GB) at about 6.5--11\,min per epoch. On the development fold the best validation AUC (0.997) was reached at epoch 22; in the five cross-validation folds the selected epochs were 20, 8, 13, 10 and 23.
+AdamW (learning rate $10^{-3}$, weight decay $10^{-4}$), one warm-up epoch and cosine decay, batch size 64, 24{,}000 samples per epoch with 25\% positives (sampled with replacement), 30 epochs with early stopping on validation AUC (patience 8). Augmentation: random flips on three axes, 90$^\circ$ in-plane rotations, $\pm$3\,mm shifts and HU scale/offset jitter ($0.97$--$1.03$, $\pm$20\,HU). Training ran in FP32 on one NVIDIA Quadro P4000 (8\,GB) at about 6.5--11\,min per epoch. On the development fold the best validation AUC (0.997) was reached at epoch 22; in the five cross-validation folds the selected epochs were 20, 8, 13, 10 and 23. Because the validation AUC on 3{,}350 sampled patches saturates (0.995--0.998), this selection is close to random among late epochs; Section~\ref{sec:clinical} examines the consequence and a fixed training length.
 
 \subsection{Uncertainty-aware, calibrated inference}
-For each candidate the two encoders are evaluated once for each of $V=8$ flip combinations, and the dropout head is sampled $M=10$ times per view, so the 80 probability samples cost only 8 encoder passes. The prediction is the mean $\bar p$ and the uncertainty $u$ is the standard deviation of the samples. Because positives are oversampled during training, $\bar p$ is mis-calibrated; we fit Platt scaling $p=\sigma(a\,\mathrm{logit}(\bar p)+b)$ on all candidates of the validation subset (development fold: 74{,}488 candidates, $a=1.634$, $b=-2.898$; cross-validation folds: $a=1.69$--$2.80$). The mapping is monotonic and therefore changes neither CPM nor AUC.
+For each candidate the two encoders are evaluated once for each of $V=8$ flip combinations, and the dropout head is sampled $M=10$ times per view, so the 80 probability samples cost only 8 encoder passes. The prediction is the mean $\bar p$ and the uncertainty $u$ is the standard deviation of the samples. Because positives are oversampled during training, $\bar p$ is miscalibrated; we fit Platt scaling $p=\sigma(a\,\mathrm{logit}(\bar p)+b)$ on all candidates of the validation subset (development fold: 74{,}488 candidates, $a=1.634$, $b=-2.898$; cross-validation folds: $a=1.69$--$2.80$). The mapping is monotonic and changes neither CPM nor AUC. All probability thresholds in this paper, including $p=0.5$ for the error analysis, refer to the calibrated $p$; $u$ is computed on the uncalibrated samples.
 
 \subsection{Hard-negative fine-tuning (negative result)}
 We also tested a second training round: the round-1 model scored all candidates of the training subsets, the 20 negatives with highest score per scan (9{,}846 patches) were added, and the model was fine-tuned for 10 epochs (learning rate $3\times10^{-4}$). Model selection on the validation subset rejected this variant (Section~\ref{sec:results}).
 
 % =====================================================================================
 \section{Evaluation}
-\textbf{Detection:} FROC and CPM following~\cite{setio2017luna16} (a candidate within the radius of a reference nodule is a TP; excluded findings are ignored), with 95\% confidence intervals from 1{,}000 bootstrap resamples of scans; differences between variants use a paired bootstrap over scans (2{,}000 resamples). \textbf{Classification:} candidate-level AUC and average precision. \textbf{Calibration:} expected calibration error (ECE, 15 bins). \textbf{Size:} mean absolute error (MAE) and Pearson $r$ between predicted and reference diameter for positive candidates. \textbf{Uncertainty:} AUROC of $u$ for detecting misclassified candidates at $p\ge0.5$, and the share of these errors among the most uncertain candidates. In cross-validation, CPM is computed once on the pooled predictions of all 888 scans (with a scan-level bootstrap) and also per fold. \textbf{Model selection} among round-1, round-2 and their ensemble uses validation CPM only.
+\textbf{Detection:} FROC and CPM following~\cite{setio2017luna16} (a candidate within the radius of a reference nodule is a TP; excluded findings are ignored), with 95\% confidence intervals from 1{,}000 bootstrap resamples of scans; differences between variants use a paired bootstrap over scans (2{,}000 resamples). When several variants are compared with one reference, $p$-values are Holm-adjusted. \textbf{Calibration:} because about 99.8\% of all candidates are negatives scored near zero, a count-weighted expected calibration error (ECE) over all candidates is dominated by one bin. We therefore report calibration also on the candidates with $p>0.01$ and on the \emph{displayed} candidates, those above the probability threshold that gave 8 FPs per scan on the fold's validation subset. Metrics are ECE with 15 equal-width and with 10 equal-mass bins, Brier score, log-loss, and calibration slope and intercept (logistic regression of the label on $\mathrm{logit}(p)$), with 95\% CIs from a scan-level bootstrap. \textbf{Size:} mean absolute error (MAE) \emph{per nodule}, using the diameter of the highest-scoring candidate that hits the nodule (the value the workstation shows), with Bland--Altman bias and 95\% limits of agreement, errors for nodules within $\pm$1.5\,mm of the 6, 8 and 15\,mm solid-nodule cut-offs, and quadratic-weighted $\kappa$ between size-only categories ($<$6, 6--8, 8--15, $\ge$15\,mm) from predicted and reference diameters. Earlier versions reported MAE per positive candidate (1{,}557 candidates), which over-weights large nodules because they attract more candidates. \textbf{Uncertainty:} AUROC of $u$ for detecting misclassified candidates at $p=0.5$, compared with two baselines that need no sampling: the distance to the decision boundary $|p-0.5|$ and the entropy of a single-pass probability. Because the operating range of a CAD system is 1--8 FPs per scan, we also analyse triage among the displayed marks: at the 1 and 8 FP/scan thresholds, the $k$ most uncertain marks of each scan are referred, and we report the share of FP marks caught and the share of TP marks referred, for $k=1,2,3$ marks per scan. \textbf{Model selection} among round-1, round-2 and their ensemble uses validation CPM only.
 
 % =====================================================================================
 \section{Results}\label{sec:results}
 \subsection{Model selection (development fold)}
-On the validation subset the round-1 model achieved the highest CPM (Table~\ref{tab:select}) and was selected; the hard-negative round significantly lowered validation CPM ($-$0.028, 95\% CI $-$0.067 to $-$0.001, $p=0.037$), mainly at low FP rates (0.754$\to$0.636 at 1/8 FP/scan). Test results of all variants are listed for transparency only.
+On the validation subset the round-1 model achieved the highest CPM (Table~\ref{tab:select}) and was selected; the hard-negative round lowered validation CPM ($-$0.028, 95\% CI $-$0.067 to $-$0.001, $p=0.037$), mainly at low FP rates (0.754$\to$0.636 at 1/8 FP/scan). Subset-9 results of all variants are listed for transparency; they are one reason why subset~9 counts as development data.
 
 \begin{table}[t]
 \centering
@@ -168,7 +170,7 @@ On the validation subset the round-1 model achieved the highest CPM (Table~\ref{
 \label{tab:select}
 \begin{tabular}{@{}lcc@{}}
 \toprule
-Variant & Validation (s8) & Test (s9)\\
+Variant & Validation (s8) & Development (s9)\\
 \midrule
 Round 1 (selected) & \textbf{0.861} & 0.882\\
 Round 2 (hard negatives) & 0.833 & 0.888\\
@@ -178,126 +180,144 @@ Ensemble of round 1 + 2 & 0.852 & --\\
 \end{table}
 
 \subsection{Detection performance: five-fold cross-validation}
-Table~\ref{tab:main} reports the primary result. Pooled over the five test folds, which together contain all 888 scans and 1{,}186 nodules, MSGF-Net with TTA, MC dropout and per-fold calibration reaches CPM 0.877 (95\% CI 0.856--0.895), with sensitivities of 0.735 at 1/8, 0.901 at 1 and 0.963 at 8 FPs per scan. The five folds give 0.861--0.889 (mean 0.878, SD 0.013), so the estimate is stable across subsets. Fig.~\ref{fig:curves}a shows the pooled FROC curve.
+Table~\ref{tab:main} reports the primary result. Pooled over the five test folds, which together contain all 888 scans and 1{,}186 nodules, MSGF-Net with TTA, MC dropout and per-fold calibration reaches CPM 0.877 (95\% CI 0.856--0.895), with sensitivities of 0.735 at 1/8, 0.901 at 1 and 0.963 at 8 FPs per scan. The five folds give 0.861--0.889 (mean 0.878, SD 0.013). Fig.~\ref{fig:curves}a shows the pooled FROC curve.
 
-Against the FP-reduction systems of the LUNA16 challenge paper, which were evaluated on the same 888 scans by ten-fold cross-validation, MSGF-Net is above JackFPR (0.872), DIAG\_CONVNET (0.854) and ZNET (0.758) and below CUMedVis (0.908), whose CPM lies above our confidence interval. Later methods report 0.908--0.942~\cite{kim2019mgicnn} and 0.922~\cite{eun2020singleview}, partly on a different candidate set and with eight- or ten-fold cross-validation. Two differences in protocol favour the published numbers: with ten folds each model trains on 90\% of the scans, whereas our folds train on 70\% because one subset per fold is reserved for early stopping and calibration; and several of these systems combine multiple networks. We therefore regard MSGF-Net as within the range of single-model systems but not as more accurate than the best of them.
+The challenge paper reports only systems that used the newest, higher-sensitivity candidate set~\cite{setio2017luna16}, the same \texttt{candidates\_V2} we use, so its rows in Table~\ref{tab:main} are like-for-like on candidates. Against its five single FP-reduction systems, MSGF-Net is above JackFPR (0.872), DIAG\_CONVNET (0.854), CADIMI (0.783) and ZNET (0.758) and below CUMedVis (0.908), whose CPM lies above our confidence interval. The challenge systems were trained with ten folds (90\% of the scans per model, against 70\% here, because one subset per fold is reserved for early stopping and calibration), which makes this comparison conservative for us. The closest later comparison is MGI-CNN on V2 candidates with five folds, 0.942~\cite{kim2019mgicnn}, 0.065 above our result; its 0.908 refers to the V1 candidates. The public leaderboard lists FP-reduction entries up to 0.968~\cite{luna16leaderboard}. MSGF-Net is therefore within the range of single-model systems of the challenge but clearly below later methods, and its contribution lies in the additional outputs.
 
-On the development fold, the model reached CPM 0.903 (95\% CI 0.843--0.956) on subset~9. That fold is part of cross-validation fold 5 (subsets 8+9, CPM 0.889), the best of the five, so the single-fold number was optimistic. TTA+MC raised CPM over single-pass inference by +0.019 on the development validation subset (95\% CI +0.001 to +0.040, paired bootstrap $p=0.040$).
+On the development fold, the model reached CPM 0.903 (95\% CI 0.843--0.956) on subset~9. That subset is part of cross-validation fold 5 (subsets 8+9, CPM 0.889), the best of the five folds, so the single-fold number was optimistic. TTA+MC raised CPM over single-pass inference by +0.019 on the development validation subset (95\% CI +0.001 to +0.040, paired bootstrap $p=0.040$).
 
 \begin{table*}[t]
 \centering
-\caption{Sensitivity at seven FP rates and CPM. Top: MSGF-Net (TTA+MC+calibration), five-fold patient-level cross-validation on all 888 LUNA16 scans, and the single development fold. Middle: FP-reduction systems of the LUNA16 challenge paper~\cite{setio2017luna16} (ten-fold cross-validation on the same 888 scans). Bottom: later methods (CPM only; protocols differ).}
+\caption{Sensitivity at seven FP rates and CPM. Top: MSGF-Net (TTA+MC+calibration). Middle: the five single FP-reduction systems of the LUNA16 challenge paper~\cite{setio2017luna16}. Bottom: later methods (CPM only). Protocol: cross-validation folds / candidate set (V1 initial, V2 extended, the set used here) / single network, single system or ensemble.}
 \label{tab:main}
-\small\setlength{\tabcolsep}{4.5pt}
-\begin{tabular}{@{}lcccccccc@{}}
+\small\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llcccccccc@{}}
 \toprule
-Method & 1/8 & 1/4 & 1/2 & 1 & 2 & 4 & 8 & CPM (95\% CI)\\
+Method & Protocol & 1/8 & 1/4 & 1/2 & 1 & 2 & 4 & 8 & CPM (95\% CI)\\
 \midrule
-\textbf{MSGF-Net, 5-fold CV, pooled (888 scans)} & 0.735 & 0.800 & 0.849 & 0.901 & 0.937 & 0.953 & 0.963 & \textbf{0.877} (0.856--0.895)\\
-\quad fold 1 (test subsets 0+1) & 0.754 & 0.817 & 0.867 & 0.908 & 0.942 & 0.958 & 0.963 & 0.887\\
-\quad fold 2 (2+3) & 0.713 & 0.802 & 0.862 & 0.923 & 0.964 & 0.972 & 0.976 & 0.887\\
-\quad fold 3 (4+5) & 0.725 & 0.780 & 0.826 & 0.890 & 0.915 & 0.941 & 0.949 & 0.861\\
-\quad fold 4 (6+7) & 0.704 & 0.783 & 0.846 & 0.887 & 0.933 & 0.958 & 0.963 & 0.868\\
-\quad fold 5 (8+9) & 0.771 & 0.812 & 0.861 & 0.897 & 0.942 & 0.960 & 0.978 & 0.889\\
-MSGF-Net, development fold (subset 9 only) & 0.771 & 0.848 & 0.905 & 0.905 & 0.943 & 0.971 & 0.981 & 0.903 (0.843--0.956)\\
+\textbf{MSGF-Net, pooled (888 scans)} & 5 / V2 / single & 0.735 & 0.800 & 0.849 & 0.901 & 0.937 & 0.953 & 0.963 & \textbf{0.877} (0.856--0.895)\\
+\quad fold 1 (test subsets 0+1) & & 0.754 & 0.817 & 0.867 & 0.908 & 0.942 & 0.958 & 0.963 & 0.887\\
+\quad fold 2 (2+3) & & 0.713 & 0.802 & 0.862 & 0.923 & 0.964 & 0.972 & 0.976 & 0.887\\
+\quad fold 3 (4+5) & & 0.725 & 0.780 & 0.826 & 0.890 & 0.915 & 0.941 & 0.949 & 0.861\\
+\quad fold 4 (6+7) & & 0.704 & 0.783 & 0.846 & 0.887 & 0.933 & 0.958 & 0.963 & 0.868\\
+\quad fold 5 (8+9) & & 0.771 & 0.812 & 0.861 & 0.897 & 0.942 & 0.960 & 0.978 & 0.889\\
+MSGF-Net, development subset 9 & 1 fold / V2 / single & 0.771 & 0.848 & 0.905 & 0.905 & 0.943 & 0.971 & 0.981 & 0.903 (0.843--0.956)\\
 \midrule
-CUMedVis~\cite{dou2017multilevel} & 0.677 & 0.834 & 0.927 & 0.972 & 0.981 & 0.983 & 0.983 & 0.908\\
-JackFPR & 0.734 & 0.796 & 0.859 & 0.892 & 0.923 & 0.944 & 0.954 & 0.872\\
-DIAG\_CONVNET & 0.669 & 0.760 & 0.831 & 0.892 & 0.923 & 0.945 & 0.960 & 0.854\\
-ZNET & 0.511 & 0.630 & 0.720 & 0.793 & 0.850 & 0.884 & 0.915 & 0.758\\
+CUMedVis~\cite{dou2017multilevel} & 10 / V2 / 3 CNNs averaged & 0.677 & 0.834 & 0.927 & 0.972 & 0.981 & 0.983 & 0.983 & 0.908\\
+JackFPR & 10 / V2 / single system & 0.734 & 0.796 & 0.859 & 0.892 & 0.923 & 0.944 & 0.954 & 0.872\\
+DIAG\_CONVNET~\cite{setio2016multiview} & 10 / V2 / multi-view & 0.669 & 0.760 & 0.831 & 0.892 & 0.923 & 0.945 & 0.960 & 0.854\\
+CADIMI & 10 / V2 / single system & 0.583 & 0.677 & 0.743 & 0.815 & 0.857 & 0.893 & 0.916 & 0.783\\
+ZNET & 10 / V2 / single system & 0.511 & 0.630 & 0.720 & 0.793 & 0.850 & 0.884 & 0.915 & 0.758\\
 \midrule
-MGI-CNN~\cite{kim2019mgicnn}, initial / extended candidates & -- & -- & -- & -- & -- & -- & -- & 0.908 / 0.942\\
-Single-view 2D CNN ensemble~\cite{eun2020singleview}, 8-fold & -- & -- & -- & -- & -- & -- & -- & 0.922\\
+MGI-CNN~\cite{kim2019mgicnn} & 5 / V2 / single & -- & -- & -- & -- & -- & -- & -- & 0.942\\
+MGI-CNN~\cite{kim2019mgicnn} & 5 / V1 / single & -- & -- & -- & -- & -- & -- & -- & 0.908\\
+Single-view 2D CNNs~\cite{eun2020singleview} & 8 / V1 / ensemble & -- & -- & -- & -- & -- & -- & -- & 0.922\\
 \bottomrule
 \end{tabular}
 \end{table*}
 
 \subsection{Comparison with standard architectures (development fold)}
-To separate the contribution of the network from that of the training and inference protocol, we trained three widely used architectures with exactly the same split, sampling, multi-window input, augmentation, focal and diameter losses, training budget with early stopping on validation AUC, and inference (8-view TTA with MC dropout); only the network differs, and each uses the 32\,mm local view with the same classification and diameter heads. The baselines are a 3D ResNet-18~\cite{he2016resnet} with the standard stride-2 stem and max-pooling (33.2\,M parameters), a 2.5D ResNet-18 that receives the axial, coronal and sagittal centre planes of the three HU windows as nine input channels (11.2\,M), and a plain 3D CNN of four double-convolution blocks with max-pooling, the classic FP-reduction design (3.5\,M). Table~\ref{tab:arch} shows the results. MSGF-Net outperforms the 3D ResNet-18 (+0.048 CPM, 95\% CI +0.003 to +0.088, $p=0.034$) with one tenth of its parameters and is ahead of the 2.5D ResNet-18 without a significant difference (+0.042, $p=0.14$). The plain 3D CNN, however, matches MSGF-Net ($-$0.004, $p=0.68$). This comparison was run on the development fold only and was not repeated in cross-validation. We therefore do not claim that the architecture alone improves detection: at this test size most of the accuracy is attributable to the shared protocol (multi-window encoding, hard-negative-aware sampling, TTA and MC dropout). MSGF-Net retains the lowest uncalibrated ECE and size error, provides the interpretable scale gate and the context stream used for large nodules, and is cheaper to run: because the plain CNN convolves its first two blocks at full resolution, it needed about three times longer per training epoch (${\approx}$1{,}470\,s vs.\ ${\approx}$470\,s) and 2.3 times longer to score the test subset (134 vs.\ 58\,min).
+To separate the contribution of the network from that of the training and inference protocol, we trained standard architectures with the same split, sampling, multi-window input, augmentation, focal and diameter losses, training budget with early stopping on validation AUC, and inference (8-view TTA with MC dropout); only the network differs, and each uses the 32\,mm local view with the same heads. The baselines are a 2.5D ResNet-18 that receives the axial, coronal and sagittal centre planes of the three HU windows as nine input channels (11.2\,M parameters; small-input stem: 3$\times$3 convolution with stride 1 and no max-pooling, so the four stages see $32^2$, $16^2$, $8^2$ and $4^2$), a plain 3D CNN of four double-convolution blocks with max-pooling, the classic FP-reduction design (3.5\,M), and a 3D ResNet-18~\cite{he2016resnet} in two versions. The first used the standard ImageNet stem (stride-2 convolution and max-pooling, 33.2\,M); with a $32^3$ input its last stage sees a single voxel, a handicap for this input size. The second uses the small-input stem (33.2\,M), the usual choice for small inputs. Table~\ref{tab:arch} shows the results.
+
+MSGF-Net and the plain 3D CNN reach almost the same CPM ($-$0.004, $p=0.68$), and MSGF-Net is ahead of the 2.5D ResNet-18 without a significant difference (+0.042, $p=0.14$). Against the standard-stem 3D ResNet-18 the unadjusted difference is +0.048 ($p=0.034$), but this baseline is handicapped and the difference does not survive Holm adjustment over the comparisons (\pending{Holm-adjusted p over four comparisons; 0.10 over the original three}). With the small-input stem the 3D ResNet-18 reaches \pending{CPM of base\_r3d18s and $\Delta$, Holm p}. We therefore make no claim that the architecture improves detection accuracy: on this fold, most of the accuracy comes from the shared protocol. MSGF-Net keeps the lowest uncalibrated ECE and size error of the networks compared and is cheaper to run than the plain CNN, which convolves its first two blocks at full resolution and needed about three times longer per training epoch (${\approx}$1{,}470\,s vs.\ ${\approx}$470\,s) and 2.3 times longer to score subset~9 (134 vs.\ 58\,min).
 
 \begin{table*}[t]
 \centering
-\caption{Standard architectures trained and evaluated with the identical protocol (LUNA16 test subset 9, TTA+MC, no calibration). $\Delta$CPM = MSGF-Net minus baseline, paired scan-level bootstrap.}
+\caption{Standard architectures trained and evaluated with the identical protocol (development subset 9, TTA+MC, no calibration). $\Delta$CPM = MSGF-Net minus baseline, paired scan-level bootstrap; $p_{\mathrm{Holm}}$ adjusted over the comparisons in this table.}
 \label{tab:arch}
-\small\setlength{\tabcolsep}{4.5pt}
-\begin{tabular}{@{}lcccccc@{}}
+\small\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lccccccc@{}}
 \toprule
-Network & Params & CPM (95\% CI) & Sens.\ @1 / @4 FP & ECE & Size MAE & $\Delta$CPM (95\% CI), p\\
+Network & Params & CPM (95\% CI) & Sens.\ @1 / @4 FP & ECE & Size MAE & $\Delta$CPM (95\% CI), $p$ & $p_{\mathrm{Holm}}$\\
 \midrule
-\textbf{MSGF-Net (ours)} & 3.35\,M & 0.903 (0.843--0.956) & 0.905 / 0.971 & \textbf{0.012} & \textbf{0.45\,mm} & --\\
-Plain 3D CNN & 3.53\,M & 0.908 (0.857--0.953) & 0.943 / 0.971 & 0.015 & 0.49\,mm & $-$0.004 ($-$0.031, +0.021), 0.68\\
-2.5D ResNet-18 & 11.21\,M & 0.861 (0.812--0.923) & 0.876 / 0.933 & 0.122 & 0.67\,mm & +0.042 ($-$0.010, +0.085), 0.14\\
-3D ResNet-18 & 33.24\,M & 0.856 (0.796--0.917) & 0.857 / 0.943 & 0.061 & 0.93\,mm & +0.048 (+0.003, +0.088), 0.034\\
+\textbf{MSGF-Net} & 3.35\,M & 0.903 (0.843--0.956) & 0.905 / 0.971 & \textbf{0.012} & \textbf{0.45\,mm} & -- & --\\
+Plain 3D CNN & 3.53\,M & 0.908 (0.857--0.953) & 0.943 / 0.971 & 0.015 & 0.49\,mm & $-$0.004 ($-$0.031, +0.021), 0.68 & \pending{}\\
+2.5D ResNet-18 (small-input stem) & 11.21\,M & 0.861 (0.812--0.923) & 0.876 / 0.933 & 0.122 & 0.67\,mm & +0.042 ($-$0.010, +0.085), 0.14 & \pending{}\\
+3D ResNet-18, standard stem & 33.24\,M & 0.856 (0.796--0.917) & 0.857 / 0.943 & 0.061 & 0.93\,mm & +0.048 (+0.003, +0.088), 0.034 & \pending{}\\
+3D ResNet-18, small-input stem & \pending{} & \pending{} & \pending{} & \pending{} & \pending{} & \pending{} & \pending{}\\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table*}
 
-\subsection{Clinical outputs: size, calibration, uncertainty}
-\textbf{Size and calibration.} Over the five cross-validation folds the diameter head estimates nodule size with an MAE of 0.81\,mm ($r=0.981$; development fold 0.45\,mm, $r=0.996$), so the size-based Lung-RADS category can be proposed automatically. Platt scaling, fitted per fold on that fold's validation subset, lowers the pooled ECE over 754{,}975 test candidates from 0.0307 to 0.0002 (development fold: 0.0123 to 0.0007, Fig.~\ref{fig:curves}b).
+\subsection{Clinical outputs: size, calibration, uncertainty}\label{sec:clinical}
+\textbf{Size.} Per nodule, over the five cross-validation folds, the diameter head has an MAE of \pending{MAE per nodule (95\% CI)} with a bias of \pending{bias} and limits of agreement of \pending{LoA} (Fig.~\ref{fig:size}); per positive candidate, as reported before, the MAE is 0.81\,mm ($r=0.981$). Near the solid-nodule cut-offs, \pending{share of nodules within $\pm$1.5\,mm of 6, 8 and 15 mm that fall on the correct side, and their MAE}. Size-only categories from predicted and reference diameters agree for \pending{\%} of nodules (quadratic-weighted $\kappa$ \pending{value, 95\% CI}). The category is a size category only: Lung-RADS also needs the nodule type (solid, part-solid, ground-glass) and growth, which the network does not estimate.
 
-\textbf{Uncertainty.} Pooled over the folds, the predictive uncertainty separates wrong from correct decisions (849 errors at $p=0.5$: 278 FPs and 571 missed positive candidates) with an AUROC of 0.915 (per fold 0.82--0.98). If each fold refers its own 5\% most uncertain candidates (about 43 per scan) to the radiologist, 43\% of all errors are caught, against about 5\% for random referral. The benefit, however, differs strongly between folds (Table~\ref{tab:triage}). In folds 1 and 5, and on the development fold, the 5\% most uncertain candidates contain 92--100\% of the errors (Fig.~\ref{fig:curves}c); in folds 2--4 only 8--18\%. The selected models of the first group were taken from epochs 20--23, those of the second from epochs 8--13, where early stopping on a saturated validation AUC (0.995--0.998) picked an early checkpoint. These early models have a 4--9 times higher median uncertainty, so many correctly classified candidates rank above the errors. Five folds are too few to establish this as a rule, but the observation suggests that a fixed training length, or checkpoint selection that also considers the uncertainty signal on validation data, is needed before uncertainty-based triage can be relied upon. The fusion gate is interpretable: on the development fold the mean weight on the local stream increases with nodule size (Spearman $\rho=0.77$ on positive test candidates).
+\textbf{Calibration.} Platt scaling, fitted per fold on that fold's validation subset, lowers the equal-width ECE over all 754{,}975 test candidates from 0.0307 to 0.0002. This number mostly reflects the many negatives scored near zero and says little about the probabilities a radiologist sees. On the displayed candidates (above the 8 FP/scan threshold), the calibrated probabilities have an equal-mass ECE of \pending{value, CI}, a Brier score of \pending{}, and a calibration slope and intercept of \pending{} (Fig.~\ref{fig:curves}b, with bin counts). On the development fold, mid-range bins were over-confident: predictions of 0.30--0.45 were correct about 20--30\% of the time, and these bins hold few candidates. Platt parameters vary between folds ($a=1.69$--$2.80$), so a model moved to another scanner population needs recalibration; calibration under domain shift was not tested.
+
+\textbf{Uncertainty.} Pooled over the folds, the predictive uncertainty separates wrong from correct decisions at $p=0.5$ (849 errors: 278 FPs and 571 missed positive candidates) with an AUROC of 0.915 (per fold 0.82--0.98). The baselines reach \pending{AUROC of $|p-0.5|$} for the distance to the decision boundary and \pending{AUROC of single-pass entropy (development fold)} for single-pass entropy, so the added value of sampling is \pending{interpretation}. Separately, TTA alone gives \pending{} and MC dropout alone \pending{} on the development fold. If each fold refers its own 5\% most uncertain candidates, 42\% of all errors are caught (error-weighted over folds), against 5\% for random referral; but 5\% of the candidates are about 43 candidates per scan, far more marks than a radiologist reviews at 1--8 FPs per scan. Among the marks actually displayed, referring the \pending{k} most uncertain marks per scan catches \pending{share} of the FP marks at the 8 FP/scan threshold, against \pending{share} for the marks closest to the threshold and \pending{share} at random (Table~\ref{tab:triage}). The benefit differs strongly between folds. In folds 1 and 5 the 5\% most uncertain candidates contain 92--99\% of the errors, in folds 2--4 only 8--18\% (Fig.~\ref{fig:curves}c). The selected models of the first group came from epochs 20--23, those of the second from epochs 8--13, where early stopping on the saturated validation AUC picked an early checkpoint. These early models have a median uncertainty 3.8--9.2 times that of folds 1 and 5 (2.5--5.1 times that of the development model), so many correctly classified candidates rank above the errors. Retraining all folds for a fixed 30 epochs gives \pending{CPM and triage per fold, cv5 msgf\_last}.
+
+\textbf{Gate.} The gate's mean weight on the local stream increases with nodule size (Spearman $\rho$ = \pending{per-nodule $\rho$, 95\% CI, $n$ nodules}, one value per nodule averaged over its candidates); larger nodules, which fill the 32\,mm view, rely more on the local stream. An earlier version computed $\rho$ over positive candidates (0.77), which counts large nodules several times.
 
 \begin{table}[t]
 \centering
-\caption{Uncertainty-based triage per cross-validation fold: errors at $p=0.5$, AUROC of the uncertainty for detecting them, and share of errors among the 2\% and 5\% most uncertain candidates of the fold (random referral: 2\% and 5\%).}
+\caption{Uncertainty-based triage per cross-validation fold: errors at $p=0.5$ and AUROC of $u$ and of $|p-0.5|$ for detecting them; share of FP marks caught when the most uncertain displayed mark of each scan (8 FP/scan threshold) is referred.}
 \label{tab:triage}
-\small\setlength{\tabcolsep}{3.2pt}
+\small\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lcccccc@{}}
 \toprule
-Fold & Epoch & Median $u$ & Errors & AUROC & 2\% & 5\%\\
+Fold & Epoch & Median $u$ & Errors & AUROC $u$ & AUROC $|p{-}0.5|$ & FP caught\\
 \midrule
-1 & 20 & 0.0027 & 132 & 0.967 & 0.18 & 0.92\\
-2 & 8 & 0.0185 & 185 & 0.889 & 0.02 & 0.12\\
-3 & 13 & 0.0124 & 171 & 0.929 & 0.07 & 0.18\\
-4 & 10 & 0.0249 & 190 & 0.819 & 0.06 & 0.08\\
-5 & 23 & 0.0033 & 171 & 0.982 & 0.57 & 0.99\\
+1 & 20 & 0.0027 & 132 & 0.967 & \pending{} & \pending{}\\
+2 & 8 & 0.0185 & 185 & 0.889 & \pending{} & \pending{}\\
+3 & 13 & 0.0124 & 171 & 0.929 & \pending{} & \pending{}\\
+4 & 10 & 0.0249 & 190 & 0.819 & \pending{} & \pending{}\\
+5 & 23 & 0.0033 & 171 & 0.982 & \pending{} & \pending{}\\
 \midrule
-All folds & & & 849 & 0.915 & 0.17 & 0.43\\
-Development & 22 & 0.0049 & 89 & 0.971 & 0.17 & 1.00\\
+All folds & & & 849 & 0.915 & \pending{} & \pending{}\\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table}
 
 \begin{figure*}[t]
 \centering
 \begin{tabular}{ccc}
-\figorbox{figures/froc_cv5.png}{0.31\textwidth} & \figorbox{figures/reliability.png}{0.25\textwidth} & \figorbox{figures/triage.png}{0.31\textwidth}\\
-(a) FROC, 5-fold CV (888 scans) & (b) reliability after calibration & (c) uncertainty-based triage
+\figorbox{figures/froc_cv5.png}{0.31\textwidth} & \figorbox{figures/reliability_cv_pooled.png}{0.31\textwidth} & \figorbox{figures/triage_cv.png}{0.31\textwidth}\\
+(a) FROC & (b) reliability, displayed candidates & (c) uncertainty-based triage
 \end{tabular}
-\caption{(a) Pooled FROC of five-fold cross-validation on all LUNA16 scans. (b, c) Development-fold model on test subset 9.}
+\caption{Five-fold cross-validation on all LUNA16 scans. (a) Pooled FROC. (b) Reliability of the calibrated probability on the candidates above the 8 FP/scan threshold, 10 equal-mass bins with counts and 95\% intervals. (c) Share of errors caught when the most uncertain candidates are referred: pooled (thick), per fold (thin), the $|p-0.5|$ baseline (dashed) and random referral (dotted).}
 \label{fig:curves}
 \end{figure*}
 
-\subsection{Ablation study}
-Table~\ref{tab:ablation} removes one component at a time on the development fold (10 epochs, single-pass inference, same split and seed). No ablation changed CPM significantly (paired bootstrap, all $p\ge0.25$; differences within $\pm$0.02), and the reference model trained for 10 epochs (0.908) scored higher than the 30-epoch model with the same single-pass inference (0.882; $\Delta$ +0.026, $p=0.25$), indicating that differences of this size are within run-to-run variation. Removing the diameter task did not reduce CPM but eliminated size estimation (MAE 9.9\,mm). We therefore do not claim that individual components improve detection accuracy; the evidence supports that the additional clinical outputs are obtained without a measurable loss of detection performance. Ablation results were not used for model selection.
+\begin{figure}[t]
+\centering
+\figorbox{figures/bland_altman_cv_pooled.png}{\columnwidth}
+\caption{Bland--Altman plot of predicted vs.\ reference diameter, one point per nodule (five-fold CV). Dotted lines: 6, 8 and 15\,mm cut-offs.}
+\label{fig:size}
+\end{figure}
+
+\subsection{Ablation study and statistical power}\label{sec:power}
+Table~\ref{tab:ablation} removes one component at a time on the development fold (10 epochs, single-pass inference, same split). With one seed (the original analysis), no ablation changed CPM significantly (paired bootstrap, all $p\ge0.25$; differences within $\pm$0.02), and the reference model trained for 10 epochs (0.908) scored higher than the 30-epoch model with the same inference (0.882; $\Delta$ +0.026, $p=0.25$). Differences of this size are within run-to-run variation: CPM confidence intervals on 88 scans are 0.11--0.16 wide, and the minimum difference a single paired comparison on this subset can detect (two-sided $\alpha=0.05$, power 0.8) is about \pending{2.8 $\times$ bootstrap SE} CPM. With three seeds for the full model and the three key ablations, \pending{mean $\pm$ SD per variant and mean $\Delta$}. Removing the diameter task did not reduce CPM but removed size estimation (MAE 9.9\,mm vs.\ 0.80\,mm for this 10-epoch model; 0.45\,mm for the 30-epoch development model). We therefore do not claim that individual components improve detection accuracy; the evidence only supports that the additional clinical outputs come without a measurable loss of detection performance. Ablation results were not used for model selection.
 
 \begin{table}[t]
 \centering
-\caption{Ablations on the development fold, test subset 9 (10 epochs, single pass). $\Delta$ vs.\ full model; p from paired bootstrap.}
+\caption{Ablations on development subset 9 (10 epochs, single pass). Seed 0: $\Delta$ vs.\ full model and paired-bootstrap $p$. Seeds 0--2: mean $\pm$ SD of CPM.}
 \label{tab:ablation}
-\small
-\begin{tabular}{@{}lccc@{}}
+\small\setlength{\tabcolsep}{4pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lcccc@{}}
 \toprule
-Variant & CPM & $\Delta$ & p\\
+Variant & CPM (seed 0) & $\Delta$ & $p$ & Seeds 0--2\\
 \midrule
-Full MSGF-Net & 0.908 & -- & --\\
-w/o context stream & 0.909 & +0.001 & 0.95\\
-Concat instead of SGF & 0.898 & $-$0.010 & 0.62\\
-Single HU window & 0.903 & $-$0.004 & 0.74\\
-w/o diameter task$^\dagger$ & 0.924 & +0.016 & 0.44\\
-BCE instead of focal loss & 0.925 & +0.018 & 0.25\\
+Full MSGF-Net & 0.908 & -- & -- & \pending{}\\
+w/o context stream & 0.909 & +0.001 & 0.95 & \pending{}\\
+Concat instead of SGF & 0.898 & $-$0.010 & 0.62 & \pending{}\\
+Single HU window & 0.903 & $-$0.004 & 0.74 & --\\
+w/o diameter task$^\dagger$ & 0.924 & +0.016 & 0.44 & --\\
+BCE instead of focal loss & 0.925 & +0.018 & 0.25 & \pending{}\\
 \bottomrule
-\multicolumn{4}{@{}l}{\footnotesize $^\dagger$no size output (diameter MAE 9.9 mm vs.\ 0.80 mm).}
-\end{tabular}
+\multicolumn{5}{@{}l}{\footnotesize $^\dagger$no size output (diameter MAE 9.9 mm vs.\ 0.80 mm for the 10-epoch full model).}
+\end{tabular}}
 \end{table}
 
 % =====================================================================================
 \section{Robustness to Noisy and Incomplete Scans}\label{sec:robust}
-To test robustness directly, every one of the 88 test scans of the development fold was corrupted before its candidates were cut and scored with the development-fold model. Gaussian noise of 25, 50 and 100\,HU was added to every voxel, simulating lower-dose acquisition (typical low-dose screening CT noise is about 20--60\,HU), and only every second or third slice was kept, simulating thicker or incomplete scans. For speed the model was run once per candidate with 10 MC-dropout samples and no flip TTA (reference CPM 0.883). Table~\ref{tab:robust} and Fig.~\ref{fig:robust} show that noise up to 50\,HU leaves detection unchanged and 100\,HU costs 0.027 CPM. With half of the slices removed, sensitivity at 8 FPs per scan stays at 0.943, and adding 50\,HU noise on top changes nothing further. Only with two thirds of the slices missing does CPM fall clearly, to 0.664, because small nodules then appear on one or two slices only. The mean predictive uncertainty on true nodules did not increase under corruption (0.035--0.037), so the uncertainty estimate does not by itself flag poor-quality scans.
+Every one of the 88 scans of development subset~9 was corrupted before its candidates were cut and scored with the development-fold model. For speed the model ran once per candidate with 10 MC-dropout samples and no flip TTA, so the reference CPM is 0.883, not the 0.903 of the full inference. Independent Gaussian noise of 25, 50 and 100\,HU was added to every voxel, and only every second or third slice was kept. Both are simplifications. Real low-dose noise is spatially correlated, depends on the reconstruction kernel and includes streaks, so a projection-domain low-dose simulation would be more realistic; and removing slices is not the same as reconstructing thicker slices, which average partial volumes. The experiment therefore tests sensitivity to uncorrelated noise and to missing slices, not low-dose acquisition as such. Table~\ref{tab:robust} and Fig.~\ref{fig:robust} show that noise up to 50\,HU leaves detection unchanged and 100\,HU costs 0.027 CPM. With half of the slices removed, sensitivity at 8 FPs per scan stays at 0.943, and adding 50\,HU noise on top changes nothing further. With two thirds of the slices missing CPM falls to 0.664, because small nodules then appear on one or two slices only. The mean predictive uncertainty on true nodules did not increase under corruption (0.035--0.037), so the uncertainty does not by itself flag poor-quality scans.
 
 \begin{table}[t]
 \centering
-\caption{Robustness on LUNA16 subset 9 (development fold, 88 scans; single pass with MC dropout).}
+\caption{Robustness on development subset 9 (88 scans; single pass with MC dropout, no TTA).}
 \label{tab:robust}
 \resizebox{\columnwidth}{!}{%
 \begin{tabular}{lcccc}
@@ -318,68 +338,68 @@ Noise 50\,HU + 50\% removed & 0.844 (0.766--0.903) & $-0.040$ & 0.848 & 0.952 \\
 \begin{figure}[t]
 \centering
 \IfFileExists{figures/robustness.png}{\includegraphics[width=\columnwidth]{figures/robustness.png}}{}
-\caption{CPM with added noise (left) and with missing slices (right).}
+\caption{CPM with added noise (left) and with missing slices (right); single-pass inference, reference 0.883.}
 \label{fig:robust}
 \end{figure}
 
 % =====================================================================================
-\section{External Validation on LUNA25}
-\textbf{Data.} LUNA25~\cite{luna25} contains 4{,}069 low-dose screening CTs of the National Lung Screening Trial~\cite{nlst2011} with 6{,}163 annotated nodules (555 malignant) from 2{,}120 patients, acquired with different scanners and protocols than LIDC-IDRI. It provides nodule locations but no non-nodule candidates, so FPs per scan cannot be counted; we therefore measure nodule-level sensitivity at fixed operating points: the probability thresholds that produced 1/8 \dots\ 8 FPs per scan on the LUNA16 \emph{validation} subset, chosen before any LUNA25 data were seen. The same thresholds are applied to the LUNA16 test subset for comparison. The development-fold model is applied unchanged (no fine-tuning); 95\% CIs come from a patient-level bootstrap.
+\section{Sensitivity at Annotated Nodule Locations in LUNA25}
+\textbf{Data.} LUNA25~\cite{luna25protocol,luna25images,luna25annotations} contains 4{,}069 low-dose screening CTs of the National Lung Screening Trial~\cite{nlst2011} with 6{,}163 annotated nodules (555 malignant, 5{,}608 benign) from 2{,}120 patients, acquired with other scanners and protocols than LIDC-IDRI. It gives nodule locations but no non-nodule candidates. We therefore score patches centred on the annotated nodules and count a nodule as found when its probability exceeds a threshold. This is \emph{sensitivity at annotated nodule locations}: it skips candidate generation and localisation, and the thresholds, which gave 1/8 \dots\ 8 FPs per scan on the LUNA16 \emph{validation} subset and were fixed before any LUNA25 data were seen, do not correspond to the same FP rates on LUNA25, because the distribution of negative scores shifts too. The development-fold model is applied unchanged; 95\% CIs come from a patient-level bootstrap.
 
 \begin{table}[t]
 \centering
-\caption{External validation without retraining: sensitivity at operating points fixed on LUNA16 validation.}
+\caption{Sensitivity at annotated nodule locations in LUNA25 without retraining, at thresholds fixed on LUNA16 validation. Size bins by predicted diameter (LUNA25 gives no reference diameter).}
 \label{tab:luna25}
-\small
-\resizebox{\columnwidth}{!}{\begin{tabular}{lcccc}
+\small\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{\begin{tabular}{lcccccccc}
 \toprule
-FP/scan & LUNA16 & \multicolumn{3}{c}{LUNA25 (6{,}163 nodules)} \\
-(LUNA16 val) & test & all (95\% CI) & malignant & benign \\
+Threshold & LUNA16 & LUNA25 all & malig. & benign & \multicolumn{4}{c}{by predicted size (mm)}\\
+(FP/scan) & dev.\ s9 & (95\% CI) & (95\% CI) & (95\% CI) & $<$6 & 6--8 & 8--15 & $\ge$15\\
 \midrule
-1/8 & 0.838 & 0.589 (0.571--0.606) & 0.636 & 0.584 \\
-1/4 & 0.867 & 0.629 (0.612--0.646) & 0.661 & 0.626 \\
-1/2 & 0.905 & 0.688 (0.672--0.704) & 0.699 & 0.687 \\
-1   & 0.914 & 0.756 (0.741--0.771) & 0.759 & 0.756 \\
-2   & 0.971 & 0.831 (0.818--0.843) & 0.811 & 0.833 \\
-4   & 0.971 & 0.876 (0.865--0.887) & 0.847 & 0.879 \\
-8   & 0.981 & 0.907 (0.897--0.916) & 0.872 & 0.910 \\
+1/8 & 0.838 & 0.589 (0.571--0.606) & 0.636 \pending{CI} & 0.584 \pending{CI} & 0.516 & 0.708 & 0.616 & 0.578\\
+1/4 & 0.867 & 0.629 (0.612--0.646) & 0.661 & 0.626 & 0.569 & 0.732 & 0.650 & 0.610\\
+1/2 & 0.905 & 0.688 (0.672--0.704) & 0.699 & 0.687 & 0.645 & 0.767 & 0.702 & 0.665\\
+1   & 0.914 & 0.756 (0.741--0.771) & 0.759 & 0.756 & 0.734 & 0.805 & 0.748 & 0.754\\
+2   & 0.971 & 0.831 (0.818--0.843) & 0.811 & 0.833 & 0.820 & 0.864 & 0.813 & 0.837\\
+4   & 0.971 & 0.876 (0.865--0.887) & 0.847 & 0.879 & 0.874 & 0.890 & 0.851 & 0.911\\
+8   & 0.981 & 0.907 (0.897--0.916) & 0.872 & 0.910 & 0.906 & 0.914 & 0.885 & 0.947\\
 \midrule
-mean & 0.921 & 0.754 & & \\
+mean & 0.921 & 0.754 & 0.755 & 0.754 & & & & \\
 \bottomrule
 \end{tabular}}
 \end{table}
 
-Table~\ref{tab:luna25} shows a clear but expected domain shift: mean sensitivity falls from 0.921 to 0.754, while at 8 FPs per scan on LUNA16 terms the model still finds 90.7\% of LUNA25 nodules. Two factors are likely: LUNA25 is low-dose screening CT with a higher noise level, and its annotations include many small and subsolid nodules that LUNA16's consensus criterion ($\ge$3\,mm, accepted by 3 of 4 readers) excludes. Malignant nodules are detected at least as well as benign ones at strict operating points. Because LUNA25 has malignancy labels, it also supports a cancer-risk model built on the same architecture; that work is reported separately.
+Table~\ref{tab:luna25} shows a clear domain shift: mean sensitivity falls from 0.921 on LUNA16 to 0.754, and at the most lenient threshold the model scores 90.7\% of the LUNA25 nodules above it. Two factors are likely: LUNA25 is low-dose screening CT with more noise, and its annotations include small and subsolid nodules that the LUNA16 consensus criterion ($\ge$3\,mm, accepted by 3 of 4 readers) excludes. Malignant nodules are found more often than benign ones at the strict thresholds (+0.052 at 1/8, +0.003 at 1 FP/scan) and less often at the lenient ones, $-$0.022 to $-$0.038 from 2 to 8 FPs per scan (0.872 vs.\ 0.910 at 8 and 0.847 vs.\ 0.879 at 4; \pending{patient-bootstrap CIs of these differences}). Sensitivity is lowest for nodules predicted below 6\,mm at the strict thresholds and highest above 15\,mm at the lenient ones. A test of the full pipeline on LUNA25 would need the candidate finder to run on all 4{,}069 scans; without exhaustive annotations only its sensitivity, not its FP rate, could be measured.
 
-\section{Privacy-Preserving Federated Training}\label{sec:fed}
-Hospitals rarely may pool CT data. We therefore simulated four hospitals that never exchange images: the LUNA16 training subsets were split by subset (patient-disjoint) into sites A (subsets 0--1), B (2--3), C (4--5) and D (6--7), each holding about 6{,}600 training patches. With federated averaging (FedAvg)~\cite{mcmahan2017fedavg}, every round each site starts from the global model, trains on 6{,}000 of its own patches and returns only its weights, which the server averages (weighted by site size, including batch-normalisation statistics); 20 rounds were run. Compute was matched: one round equals one central epoch of 24{,}000 patches, and the same 20 epochs were used for a model trained on all data pooled (the privacy-violating upper bound) and for a model trained by site A alone (what a single hospital could do). All three were selected on validation AUC (subset~8) and tested on subset~9 with single-pass inference and no calibration, so absolute values are below the development-fold result in Table~\ref{tab:main}.
+\section{Simulated Federated Training}\label{sec:fed}
+Hospitals often cannot pool CT data. We simulated four hospitals that never exchange images: the LUNA16 training subsets were split by subset (patient-disjoint) into sites A (subsets 0--1), B (2--3), C (4--5) and D (6--7), each holding about 6{,}600 training patches. With federated averaging (FedAvg)~\cite{mcmahan2017fedavg}, each round every site starts from the global model, trains on 6{,}000 of its own patches and returns only its weights, which the server averages (weighted by site size, including batch-normalisation statistics); 20 rounds were run. Compute was matched: one round equals one central epoch of 24{,}000 patches, and the same 20 epochs were used for a model trained on all data pooled (the privacy-violating upper bound) and for a model trained by site A alone. All three were selected on validation AUC (subset~8) and evaluated on subset~9 with single-pass inference and no calibration, so absolute values are below the development-fold result in Table~\ref{tab:main}.
 
 \begin{table}[t]
 \centering
-\caption{Federated training across four simulated hospitals (development fold, test subset 9, single-pass inference). $p$: paired patient-level bootstrap vs FedAvg.}
+\caption{Simulated federated training across four sites (development subset 9, single-pass inference). $p$: paired patient-level bootstrap vs FedAvg.}
 \label{tab:fed}
 \setlength{\tabcolsep}{4pt}
 \resizebox{\columnwidth}{!}{%
 \begin{tabular}{lcccc}
 \toprule
-Training data & Val AUC & Test CPM (95\% CI) & Sens.\ @1 FP & $p$ \\
+Training data & Val AUC & CPM (95\% CI) & Sens.\ @1 FP & $p$ \\
 \midrule
-Hospital A alone & 0.984 & 0.665 (0.583--0.744) & 0.657 & $<0.001$ \\
-FedAvg, 4 hospitals (weights only) & 0.994 & 0.808 (0.740--0.883) & 0.810 & -- \\
+Site A alone & 0.984 & 0.665 (0.583--0.744) & 0.657 & $<0.001$ \\
+FedAvg, 4 sites (weights only) & 0.994 & 0.808 (0.740--0.883) & 0.810 & -- \\
 All data pooled (upper bound) & 0.997 & 0.880 (0.819--0.935) & 0.914 & 0.002 \\
 \bottomrule
 \end{tabular}}
 \end{table}
 
-Table~\ref{tab:fed} shows that collaboration without sharing data is clearly worthwhile: FedAvg raises CPM by $+0.143$ (95\% CI $+0.101$ to $+0.196$) over a single hospital and closes about two thirds of the gap to pooled training, which remains better by $0.072$ ($+0.023$ to $+0.121$). The validation AUC hides most of these differences (0.984--0.997); the FROC-based CPM on whole scans reveals them. Our sites are drawn from one dataset and are therefore more similar than real hospitals, so the federated result is likely optimistic; each round exchanges about 107\,MB of weights.
+FedAvg raises CPM by $+0.143$ (95\% CI $+0.101$ to $+0.196$) over a single site and closes about two thirds of the gap to pooled training, which remains better by $0.072$ ($+0.023$ to $+0.121$). The validation AUC hides most of these differences (0.984--0.997); the CPM on whole scans shows them. The sites are random subsets of one dataset, so their data are identically distributed, the easiest case for FedAvg, and each setting was run once. LIDC-IDRI was collected at several institutions with different scanners, and a split by manufacturer or institution from the DICOM headers would give non-identically distributed sites that are closer to practice; we leave this to future work. Each round exchanges about 107\,MB of weights.
 
-\section{End-to-End System}
+\section{End-to-End Pipeline}\label{sec:e2e}
 \subsection{Candidate finder for new scans}
-A deployed system cannot use \texttt{candidates\_V2}. Our training-free finder resamples the scan to 1\,mm, builds a lung mask, computes a multi-scale scale-normalised Laplacian-of-Gaussian (LoG) blob response ($\sigma = 1.5$--8\,mm) and keeps local maxima inside the mask with HU $> -700$. Developing it on the held-out subset exposed two failure modes. First, many scans have a circular reconstruction field of view whose padding, after resampling, forms a rim of air-like values that connects the lungs to the outside air; a mask built from air components then fails (on about 25 of 88 scans). We remove the dilated padding before labelling, select lung components by size and by mean density (lungs contain vessels; pure air is about $-1000$\,HU), fall back to a slice-wise ``air enclosed by the body'' criterion, and close the mask with a 10\,mm disk so that juxtapleural nodules stay inside. Second, ranking peaks by LoG response alone lets bright vessel segments crowd out small nodules. We therefore rank candidates by LoG response times a Hessian blobness score $\lambda_3/\lambda_1 \in [0,1]$ (computed only at the peaks, at their own scale), which is near 1 for spheres and near 0 for tubes and plates, reserve 150 places for large blobs ($\sigma \ge 4$\,mm) and keep 1{,}000 candidates per scan.
+A new scan comes without \texttt{candidates\_V2}. Our training-free finder resamples the scan to 1\,mm, builds a lung mask, computes a multi-scale scale-normalised Laplacian-of-Gaussian (LoG) blob response ($\sigma = 1.5$--8\,mm) and keeps local maxima inside the mask with HU $> -700$. Developing it on subset~9 exposed two failure modes. First, many scans have a circular reconstruction field of view whose padding, after resampling, forms a rim of air-like values that connects the lungs to the outside air; a mask built from air components then fails (on about 25 of 88 scans). We remove the dilated padding before labelling, select lung components by size and by mean density (lungs contain vessels; pure air is about $-1000$\,HU), fall back to a slice-wise ``air enclosed by the body'' criterion, and close the mask with a 10\,mm disk so that juxtapleural nodules stay inside. Second, ranking peaks by LoG response alone lets bright vessel segments crowd out small nodules. Following established Hessian-based blob and nodule enhancement~\cite{frangi1998vesselness,li2003selective}, we rank candidates by LoG response times the blobness $\lambda_3/\lambda_1 \in [0,1]$ (computed only at the peaks, at their own scale), which is near 1 for spheres and near 0 for tubes and plates, reserve 150 places for large blobs ($\sigma \ge 4$\,mm) and keep 1{,}000 candidates per scan. We present the finder as engineering, not as a methodological contribution.
 
 \begin{table}[t]
 \centering
-\caption{Complete pipeline on LUNA16 test subset~9 (88 scans, 105 nodules): candidate recall by nodule diameter and end-to-end CPM.}
+\caption{Complete pipeline on development subset~9 (88 scans, 105 nodules): candidate recall by nodule diameter and end-to-end CPM. The finder was designed on this subset.}
 \label{tab:e2e}
 \small
 \setlength{\tabcolsep}{3.5pt}
@@ -393,33 +413,24 @@ v4: + body fallback & 34/45 & 22/34 & 17/20 & 6/6 & 0.752 & 0.721 (0.59--0.85) \
 \textbf{v5: + blobness ranking} & \textbf{40/45} & \textbf{31/34} & \textbf{20/20} & \textbf{6/6} & \textbf{0.924} & \textbf{0.867 (0.80--0.92)} \\
 \midrule
 \texttt{candidates\_V2} (reference) & & & & & & 0.903 (0.84--0.96) \\
+\midrule
+v5 on subsets 0--8 (fold models) & \pending{} & \pending{} & \pending{} & \pending{} & \pending{} & \pending{} \\
 \bottomrule
 \end{tabular}}
 \end{table}
 
-Table~\ref{tab:e2e} shows that the classifier is not the bottleneck: of the nodules that reach it, MSGF-Net finds most at 1/8 FP per scan. With finder v5, the complete system scores CPM 0.867 with sensitivities of 0.771, 0.876 and 0.924 at 1/8, 1 and 8 FPs per scan, close to the 0.903 obtained with the challenge candidates. All nodules of 10\,mm or more are reached. \textbf{Runtime.} For the workstation, the finder's filters run on the GPU (same kernels and border handling as the CPU version; identical candidates up to floating-point ties) and classification is done in two stages: one plain pass over all candidates, then full TTA and MC dropout only for the 150 highest-scoring candidates and any with probability $\ge 0.05$. On the same 88 test scans this lowers the analysis time from about 4.5\,min to 72\,s per scan on the Quadro P4000, with CPM 0.864 (95\% CI 0.795--0.923) versus 0.867 for full scoring of every candidate.
+With finder v5 the complete system scores CPM 0.867 on subset~9, with sensitivities of 0.771, 0.876 and 0.924 at 1/8, 1 and 8 FPs per scan, close to the 0.903 obtained with the challenge candidates; all nodules of 10\,mm or more are reached. Because the finder was designed while looking at this subset, this number is optimistic. On the nine subsets it was not tuned on, each scored by the cross-validation model that never saw it (subset 8 by the development model), the finder reaches \pending{recall and end-to-end CPM, 95\% CI, subsets 0--8}. End-to-end detectors report CPMs of 0.891~\cite{ding2017accurate} and 0.930~\cite{baumgartner2021nndetection}. \textbf{Runtime.} In the prototype, the finder's filters run on the GPU (identical candidates up to floating-point ties) and classification is done in two stages: one plain pass over all candidates, then full TTA and MC dropout only for the 150 highest-scoring candidates and any with probability $\ge 0.05$. On subset~9 this lowers the analysis time from about 4.5\,min to 72\,s per scan on the Quadro P4000, with CPM 0.864 (95\% CI 0.795--0.923) versus 0.867 for full scoring.
 
-\subsection{Clinician workstation and patient application}
-Both applications are written in Flutter and communicate over a token-authenticated REST API with a Python server that runs the models on the GPU workstation. The \emph{clinician workstation} (Flutter app for the browser, Windows and Android tablets, with role-based login and an audit log) accepts MetaImage, NIfTI or DICOM studies and shows each suspected nodule on a slice viewer with its calibrated probability, uncertainty flag, estimated size and size-based Lung-RADS category (Fig.~\ref{fig:apps}). A slice-level risk bar colours every slice green, yellow or red (default thresholds 30\% and 70\%, set by the administrator), and a Grad-CAM~\cite{selvaraju2017gradcam} overlay computed on the local stream shows the image region that drove each decision. Two cancer-risk estimates are displayed side by side and not merged: an image-based estimate from a separate LUNA25-trained model and the published Brock (PanCan) clinical model~\cite{mcwilliams2013brock}, which uses the patient's age, sex, family history and emphysema together with nodule size, type, location, count and spiculation. The radiologist confirms or rejects each finding, writes an impression and releases the study. Only then does the \emph{patient application} (Flutter, Android) show it, without rejected findings. Its assistant is a tool-using agent that reads the released results, derives the follow-up date from the radiologist's instruction or, if absent, from size-based Lung-RADS guidance, sets reminders, keeps a symptom diary with red-flag escalation, messages the clinic and answers general questions only from a retrieval index of approved guideline summaries (Lung-RADS, WHO, USPSTF), citing the source. It never diagnoses or quantifies cancer risk for the patient, and runs either with a large language model or with an offline rule-based planner.
-
-\begin{figure*}[t]
-\centering
-\figorbox{figures/app_doctor.png}{0.56\textwidth}\hfill
-\figorbox{figures/app_patient_home.png}{0.2\textwidth}\hfill
-\figorbox{figures/app_patient_chat.png}{0.21\textwidth}
-\caption{Left: Flutter clinician workstation on a LUNA16 test scan: a 23.9\,mm nodule (nodule probability 90.0\%) with the Grad-CAM overlay switched on, the slice-level risk bar (green/yellow/red) below the image, and side-by-side image-based AI cancer risk (53.2\%) and Brock clinical risk (6.4\%; computed from the patient's data and the nodule features set by the doctor). Middle and right: the patient application after the radiologist released the study, showing the plain-language summary, follow-up date and an urgent red-flag escalation in the assistant.}
-\label{fig:apps}
-\end{figure*}
+\subsection{Research prototype}
+The models run behind a research prototype that has not been evaluated with radiologists or patients: a Flutter clinician workstation and a patient application that talk to a Python server over a token-authenticated REST API. Before display, candidates are merged with a size-aware non-maximum suppression (a candidate is dropped if it lies within 6\,mm, or within half the estimated diameter, of a higher-scoring one), so that one large nodule is not shown twice; the FROC evaluation in this paper uses the unmerged candidates. For each mark the workstation shows the calibrated probability, the uncertainty, the estimated size and its size category (not a Lung-RADS category, which also needs nodule type), and a Grad-CAM~\cite{selvaraju2017gradcam} overlay computed on the local stream at its $16^3$ feature map (2\,mm voxels); we have not checked whether this overlay is faithful, and it is labelled as unvalidated. The workstation can also show a malignancy estimate from a separate model trained on LUNA25; that model is not part of this paper, is not validated here, and is labelled in the interface as a research estimate. The radiologist confirms or rejects each mark, writes an impression and releases the study; only then does the patient application show it. Its assistant gives a follow-up date only when the radiologist has written one, and never derives a date from the size category.
 
 \section{Discussion and Limitations}
-Five-fold cross-validation over all 888 LUNA16 scans gives MSGF-Net a CPM of 0.877 with a narrow confidence interval and little variation between folds. This is within the range of the single-model FP-reduction systems of the LUNA16 challenge but below the best of them and below later multi-network or multi-scale systems, so the contribution of this work is not a new accuracy record. It lies in what one compact network adds to the score under a strict protocol: a size estimate with sub-millimetre mean error, probabilities whose calibration error is close to zero over 754{,}975 candidates, an uncertainty signal that separates errors from correct decisions, and evidence on how detection holds up with noisy and incomplete scans, on independent screening data and under federated training. The cross-validation also corrected two impressions from the development fold: its CPM of 0.903 came from one of the easier subsets, and its near-perfect uncertainty triage was not reproduced in three of the five folds.
+Five-fold cross-validation over all 888 LUNA16 scans gives MSGF-Net a CPM of 0.877 with little variation between folds. This lies within the range of the single-model systems of the LUNA16 challenge, below the best of them and 0.065 below the like-for-like result of MGI-CNN, so this work is not an accuracy record. Its contribution is what one compact network adds to the score under a strict protocol: a size estimate, probabilities calibrated on held-out data, and an uncertainty signal, each examined at the operating points a radiologist would see. The cross-validation also corrected two impressions from the development fold: its CPM of 0.903 came from one of the easier subsets, and its near-perfect uncertainty triage did not hold in three of the five folds.
 
-Several limitations apply. (i) Cross-validation used one training run per fold, and each model trained on seven of ten subsets, fewer than in ten-fold protocols. (ii) The architecture comparison, ablations, robustness, external, federated and end-to-end experiments used the development fold only; a plain 3D CNN trained with our protocol matched MSGF-Net there, so the architectural contribution to detection accuracy is not established. (iii) Uncertainty-based triage worked well only for models selected late in training; we did not test a fixed training length or another selection rule. (iv) LUNA16 contains no malignancy labels; the detector does not estimate cancer risk, and the risk estimates shown in the workstation come from separate models. (v) Lung-RADS categories are derived from size alone, without nodule type or growth. (vi) The candidate finder was developed while looking at subset~9 (its design choices v2--v5 were driven by the failures observed there), so its end-to-end CPM is optimistic and should be confirmed on other subsets or on LUNA25. (vii) The external LUNA25 test measures sensitivity only, because the dataset has no non-nodule candidates. (viii) The federated experiment simulates hospitals by splitting one dataset, a single run per setting. (ix) Detection degrades when two thirds of the slices are missing, and the uncertainty estimate does not rise on corrupted scans. (x) The applications are research prototypes and have not been evaluated with radiologists or patients.
+Several limitations apply. (i) Cross-validation used one training run per fold, and each model trained on seven of ten subsets. (ii) The architecture comparison, ablations, robustness, external, federated and end-to-end experiments used the development fold, whose subset~9 influenced design decisions; with 88 scans, CPM differences below about \pending{MDE} cannot be detected, so most of these comparisons are underpowered. A plain 3D CNN matched MSGF-Net there, so the architecture's contribution to detection accuracy is not established. (iii) Uncertainty-based triage depended on which checkpoint early stopping chose; validation AUC on sampled patches is a poor selection signal for this purpose. (iv) Calibration was fitted and tested within LUNA16 and not under domain shift, and Platt parameters vary between folds. (v) LUNA16 has no malignancy labels; the detector does not estimate cancer risk. (vi) Size categories ignore nodule type and growth, and the LUNA16 reference diameter is not the Lung-RADS measurement. (vii) The LUNA25 experiment measures sensitivity at annotated locations only. (viii) The federated sites are identically distributed random subsets of one dataset, one run per setting. (ix) The noise and slice-removal models are simplifications of low-dose and thick-slice CT, and the uncertainty does not rise on corrupted scans. (x) The software is a research prototype that has not been evaluated with radiologists or patients, and its Grad-CAM overlay has not been validated.
 
 \section{Conclusion}
-We presented a calibrated, uncertainty-aware 3D FP-reduction network with scale-gated fusion and size estimation. In five-fold patient-level cross-validation on all LUNA16 scans it reaches CPM 0.877 (95\% CI 0.856--0.895) with a single compact network, estimates nodule size with a mean error of 0.81\,mm and produces almost perfectly calibrated probabilities; its uncertainty identifies errors well when the model is trained to convergence. Under an identical protocol it outperforms a much larger 3D ResNet-18, and behind a robust, blobness-ranked candidate finder the complete system reaches CPM 0.867 from raw CT on the development fold. It transfers to independent screening data with a measurable but moderate loss in sensitivity, its detection is unchanged with added noise of up to 50\,HU and largely preserved with half of the CT slices missing, and federated averaging across four simulated hospitals recovers about two thirds of the benefit of pooling their data. The system is deployed in clinician and patient applications. Code: \url{https://github.com/mabdullah52/FYP-Project}.
-
-\textbf{What this work overcomes, and future work.} The study addresses three weaknesses of earlier FP-reduction work: it measures detection per scan on every candidate instead of patch accuracy on re-balanced data, it reports size, calibrated probability and uncertainty alongside the nodule score, and it tests robustness, external transfer and federated training under one protocol. Future work will train for a fixed number of epochs with weight averaging to stabilise the uncertainty signal, combine several networks to raise CPM, repeat the evaluation with ten folds and several seeds, fine-tune on low-dose screening data, and evaluate the workstation in a reader study with radiologists.
+We presented a compact 3D FP-reduction network that reports, besides the nodule score, a size estimate, a calibrated probability and a predictive uncertainty. In five-fold patient-level cross-validation on all LUNA16 scans it reaches CPM 0.877 (95\% CI 0.856--0.895) and estimates nodule size with an MAE of \pending{} mm per nodule. Its uncertainty identifies errors when the model is trained long enough, \pending{one sentence on the baseline comparison and the fixed-length CV}. Same-protocol baselines and ablations show that these outputs cost no measurable accuracy, but not that the architecture itself improves detection. Secondary experiments on a development fold indicate that detection holds with uncorrelated noise of up to 50\,HU and with half of the slices missing, that sensitivity at annotated locations drops on independent screening data, and that simulated federated averaging recovers about two thirds of the benefit of pooled data. Future work will select checkpoints on validation CPM or train for a fixed length with weight averaging, combine several networks to raise CPM, evaluate the finder end-to-end on LUNA25, use non-identically distributed federated sites, simulate low-dose CT in the projection domain, and test the prototype in a reader study.
 
 \section*{Author Contributions}
 A. Asim: conceptualization, methodology, software, experiments, formal analysis, visualization and writing of the original draft. H. Khalid: application testing, and writing (review and editing). R. Masood: supervision, project administration, and writing (review and editing). All authors read and approved the final manuscript.
@@ -431,7 +442,7 @@ This research received no external funding. Computing resources were provided by
 The authors declare no conflict of interest.
 
 \section*{Data and Code Availability}
-LUNA16 is publicly available under CC BY 4.0 at \url{https://luna16.grand-challenge.org} (Zenodo records 3723295 and 4121926). All code, split definitions, the development-fold model, experiment logs and result files are available at \url{https://github.com/mabdullah52/FYP-Project}.
+LUNA16 is derived from LIDC-IDRI~\cite{armato2011lidc} (CC BY 3.0) and is distributed under CC BY 4.0 at \url{https://luna16.grand-challenge.org} as MetaImage volumes in ten subsets with CSV files of reference nodules and candidates (66.7\,GB; Zenodo records 3723295 and 4121926). LUNA25 imaging data (CC BY 4.0, doi:10.5281/zenodo.14223624) and annotations (CC BY-NC 4.0, doi:10.5281/zenodo.14673658) are available from Zenodo~\cite{luna25images,luna25annotations}. All code, split definitions, the development-fold model, experiment logs and result files are available at \url{https://github.com/mabdullah52/FYP-Project}.
 
 \section*{Declaration of Generative AI Use}
 During the preparation of this work the authors used an AI assistant (Claude, Anthropic) to help write code and to edit the language of the manuscript. The authors reviewed and edited all content and take full responsibility for the publication.

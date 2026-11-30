@@ -134,13 +134,16 @@ def main():
     ap.add_argument("--width", type=int, default=C.TRAIN["width"])
     ap.add_argument("--workers", type=int, default=C.TRAIN["num_workers"], help="data-loading threads")
     ap.add_argument("--no-context", action="store_true")
-    ap.add_argument("--arch", default="msgf", choices=["msgf", "resnet3d18", "resnet25d", "cnn3d"],
+    ap.add_argument("--arch", default="msgf", choices=["msgf", "resnet3d18", "resnet3d18s", "resnet25d", "cnn3d"],
                     help="network; the others are comparison baselines (baselines.py)")
     ap.add_argument("--fusion", default="gated", choices=["gated", "concat"])
     ap.add_argument("--windows", default="multi", choices=["multi", "single"])
     ap.add_argument("--loss", default="focal", choices=["focal", "bce"])
     ap.add_argument("--aux-weight", type=float, default=1.0)
     ap.add_argument("--patience", type=int, default=8)
+    ap.add_argument("--select", default="auc", choices=["auc", "last"],
+                    help="auc: keep the epoch with the best validation AUC (early stopping, as in the paper); "
+                         "last: train the full --epochs and keep the final model (fixed training length)")
     ap.add_argument("--seed", type=int, default=C.SEED)
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--hard-meta", default=None, help="csv from mine_hard_negatives.py (round 2)")
@@ -232,7 +235,7 @@ def main():
         hist.append(rec)
         pd.DataFrame(hist).to_csv(os.path.join(run_dir, "history.csv"), index=False)
         score = v["auc"] if not math.isnan(v["auc"]) else -tl
-        improved = score > best
+        improved = score > best or args.select == "last"
         if improved:
             best, bad = score, 0
             torch.save({"model": model.state_dict(), "cfg": cfg, "epoch": ep, "val": v},
@@ -244,7 +247,7 @@ def main():
         print(f"ep {ep:02d} loss {tl / n:.4f} (cls {tc / n:.4f}, diam {td / n:.4f}) | val AUC {v['auc']:.4f} "
               f"AP {v['ap']:.4f} sens@spec95 {v.get('sens@spec95', float('nan')):.3f} "
               f"diamMAE {v['diam_mae_mm']:.2f}mm | {rec['time_s']:.0f}s {'*' if improved else ''}")
-        if bad >= args.patience:
+        if bad >= args.patience and args.select == "auc":
             print("early stopping")
             break
     open(done_flag, "w").write("finished\n")

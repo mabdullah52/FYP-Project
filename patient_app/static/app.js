@@ -62,14 +62,16 @@ async function loadHome() {
   $("#summary").innerHTML = md(HOME.summary);
 
   const plan = HOME.plan;
-  if (plan.category_by_size) {
+  if (plan.category_by_size && plan.suggested_next_scan_date) {
     const has = HOME.reminders.some((r) => r.due_date === plan.suggested_next_scan_date && !r.done);
-    $("#nextCard").innerHTML = `<h3>What happens next</h3><div class="muted small">Suggested next scan · based on ${esc(plan.date_source)}</div>
+    $("#nextCard").innerHTML = `<h3>What happens next</h3><div class="muted small">Next scan · set by ${esc(plan.date_source)}</div>
       <div class="date">${niceDate(plan.suggested_next_scan_date)}</div><p>${esc(plan.general_guidance)}</p>
       <p class="muted small">${esc(plan.important)}</p>
       ${has ? `<p><b>✅ Reminder is set.</b></p>` : `<button class="btn primary" id="btnRemind">Remind me</button>`}`;
     const b = $("#btnRemind");
     if (b) b.onclick = async () => { await api("/api/reminders", { method: "POST", body: JSON.stringify({ title: "Follow-up CT scan", due_date: plan.suggested_next_scan_date }) }); loadHome(); };
+  } else if (plan.category_by_size) {
+    $("#nextCard").innerHTML = `<h3>What happens next</h3><p>${esc(plan.important)}</p>`;
   } else { $("#nextCard").innerHTML = `<h3>What happens next</h3><p>${esc(plan.plan)}</p>`; }
 
   const s = HOME.studies[0];

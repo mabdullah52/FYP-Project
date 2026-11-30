@@ -28,6 +28,9 @@ def main():
     ap.add_argument("--subset", type=int, default=C.DEFAULT_TEST_SUBSET,
                     help="LUNA16 subset to test on (9 = test; 8 = validation, a check the finder was not tuned on)")
     ap.add_argument("--fast", action="store_true", help="doctor-app fast mode (quick pass + full TTA on top candidates)")
+    ap.add_argument("--run", default=C.FINAL_RUN,
+                    help="model run; for subsets 0-7 use the five-fold model that never saw them, e.g. cv5_msgf_f1 "
+                         "for subsets 0 and 1 (independent test of the finder, which was tuned on subset 9)")
     args = ap.parse_args()
     OUT = os.path.join(C.WORK_DIR, "end_to_end", (FINDER_VERSION if args.subset == C.DEFAULT_TEST_SUBSET
                        else f"{FINDER_VERSION}_subset{args.subset}") + ("_fast" if args.fast else ""))
@@ -40,7 +43,7 @@ def main():
     done = set(pd.read_csv(nod_path, dtype=str).seriesuid) if os.path.exists(nod_path) else set()
     done_scans_path = os.path.join(OUT, "done_scans.txt")
     done |= set(open(done_scans_path).read().split()) if os.path.exists(done_scans_path) else set()
-    model = os.path.join(C.RUNS_DIR, C.FINAL_RUN, "best.pt")
+    model = os.path.join(C.RUNS_DIR, args.run, "best.pt")
     pred = Predictor(model)
     print(f"model {model} | candidate finder {FINDER_VERSION} | {'FAST' if args.fast else 'full'} scoring | subset {args.subset}: {len(uids)} scans, {len(done)} already done")
     t0 = time.time()
@@ -74,7 +77,7 @@ def main():
     nod = pd.read_csv(nod_path) if os.path.exists(nod_path) else pd.DataFrame(columns=["seriesuid", "diameter_mm", "candidate_hit"])
     nod["candidate_hit"] = nod.candidate_hit.astype(str).str.lower().isin(["true", "1"])
     preds = pd.read_csv(pred_path)
-    res = {"finder_version": FINDER_VERSION, "subset": args.subset, "n_scans": len(uids),
+    res = {"finder_version": FINDER_VERSION, "subset": args.subset, "model_run": args.run, "n_scans": len(uids),
            "scans_where_lungs_not_found": int((nod.groupby("seriesuid").mask_ml.first() > 15000).sum()) if "mask_ml" in nod else None, "n_nodules": int(len(nod)), "candidate_recall": float(nod.candidate_hit.mean()),
            "mean_candidates_per_scan": float(preds.groupby("seriesuid").size().mean())}
     bins = pd.cut(nod.diameter_mm, [0, 6, 10, 20, 100], right=False, labels=["3-6", "6-10", "10-20", ">=20"])
