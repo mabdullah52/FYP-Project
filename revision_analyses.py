@@ -364,7 +364,8 @@ def luna25():
         return None
     d = pd.read_csv(p, dtype={"patient": str})
     thr = json.load(open(m))["thresholds_from_luna16_validation"]
-    size_col = next((c for c in ("diameter_mm", "Diameter_mm", "diameter", "ref_diameter_mm") if c in d), None)
+    size_col = next((c for c in ("diameter_mm", "Diameter_mm", "diameter", "ref_diameter_mm")
+                     if c in d and d[c].notna().mean() > 0.9), None)      # an empty column does not count
     sizes = d[size_col] if size_col else d.diameter_pred_mm
     bins = pd.cut(sizes, [0, 6, 8, 15, 1000], right=False, labels=["<6", "6-8", "8-15", ">=15"])
     pats = d.patient.to_numpy()
@@ -378,6 +379,8 @@ def luna25():
         hit = (d.nodule_prob >= t).to_numpy()
         row = {}
         for g, m_ in groups.items():
+            if not m_.any():
+                continue
             vals = [hit[i][m_[i]].mean() for i in boots if m_[i].any()]
             row[g] = dict(n=int(m_.sum()), sens=float(hit[m_].mean()),
                           ci95=[float(np.percentile(vals, 2.5)), float(np.percentile(vals, 97.5))])
