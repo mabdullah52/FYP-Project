@@ -44,6 +44,14 @@ echo  No training. About 2 h per subset at normal speed, 9 subsets.
 echo  If it stops, double-click again: finished subsets are skipped.
 echo  Do NOT run the doctor app at the same time.
 echo ============================================================
+rem make sure the project has the UPDATED code (it must know the option --run); if not, look for it anywhere in D:\Studentss
+for %%f in (eval_end_to_end.py revision_analyses.py) do call :ensure %%f
+findstr /c:"model_run" "%PROJ%\eval_end_to_end.py" >nul 2>&1 || (
+  echo.
+  echo !!! Could not find the updated eval_end_to_end.py anywhere in %SEARCH%.
+  echo     Unzip Revision_files_for_uni_PC.zip somewhere in %SEARCH% and run this again.
+  pause & exit /b 1
+)
 set PY="%PYEXE%" run_logged.py 41D_finder_subsets
 call :sub 8 msgf_f9
 call :sub 0 cv5_msgf_f1
@@ -61,6 +69,20 @@ echo.
 echo DONE. SEND  %PROJ%\work\revision  (whole folder)  and  %PROJ%\logs\41D_finder_subsets.txt
 pause
 exit /b
+
+:ensure
+rem %1 = file name. Keep the project's copy if it is already the revision version (contains "model_run" / "finder_other_subsets").
+set "KEY=model_run"
+if /i "%1"=="revision_analyses.py" set "KEY=finder_other_subsets"
+findstr /c:"%KEY%" "%PROJ%\%1" >nul 2>&1 && exit /b 0
+for /f "delims=" %%G in ('dir /s /b "%SEARCH%\%1" 2^>nul') do (
+  findstr /c:"%KEY%" "%%G" >nul 2>&1 && (
+    echo Using updated %1 from %%~dpG
+    copy /y "%%G" "%PROJ%\%1" >nul
+    exit /b 0
+  )
+)
+exit /b 0
 
 :sub
 if exist "work\end_to_end\v5_subset%1_fast\metrics.json" (
