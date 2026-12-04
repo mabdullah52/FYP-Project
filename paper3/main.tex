@@ -1,0 +1,119 @@
+% Paper 3 - uncertainty study. Springer LNCS format (MICCAI workshops, e.g. UNSURE).
+% Red [PENDING: ...] = numbers from paper3_uncertainty.py (50_PAPER3_UNCERTAINTY.bat).
+% For a double-blind submission: replace the author block with "Anonymous" and cite the companion
+% paper in the third person.
+\documentclass[runningheads]{llncs}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\newcommand{\pending}[1]{\textcolor{red}{[PENDING: #1]}}
+\newcommand{\figorbox}[2]{\IfFileExists{#1}{\includegraphics[width=#2]{#1}}{%
+  \fbox{\parbox[c][0.18\textheight][c]{#2}{\centering\small missing: \texttt{\detokenize{#1}}}}}}
+
+\begin{document}
+\title{Does Sampling-Based Uncertainty Add Anything Beyond the Probability? A Five-Fold Study in Pulmonary Nodule False-Positive Reduction}
+\titlerunning{Sampling-Based Uncertainty in Nodule False-Positive Reduction}
+\author{Abdullah Asim \and Hussnain Khalid \and Rabia Masood}
+\authorrunning{A. Asim et al.}
+\institute{Department of Computer Sciences, Bahria University Lahore Campus, Lahore, Pakistan\\
+\email{abdullahasimnaawaz@gmail.com, rabiamasood.bulc@bahria.edu.pk}}
+\maketitle
+
+\begin{abstract}
+Monte-Carlo (MC) dropout and test-time augmentation (TTA) are often added to medical classifiers so that a predictive uncertainty can flag likely errors for review. We test whether this uncertainty carries information that the predicted probability does not, in pulmonary nodule false-positive reduction, where a CAD system must sort hundreds of candidate locations per CT scan. A compact 3D network was evaluated with patient-level five-fold cross-validation on all 754{,}975 LUNA16 candidates, with 80 samples per candidate (8 flips $\times$ 10 dropout masks). The uncertainty detected misclassifications with an AUROC of 0.915, but the distance of the calibrated probability from the decision threshold, which needs no sampling, reached 0.996 in every fold. Within strata of equal probability, the uncertainty ranked errors with an AUROC of \pending{conditional AUROC}, and adding it to a model of the probability changed the out-of-fold AUROC by \pending{$\Delta$, CI}. The same held for TTA alone, MC dropout alone and three further architectures. The uncertainty did not rise on scans corrupted with noise or missing slices, \pending{did / did not} separate an external screening cohort (LUNA25) from the training domain, and depended on the training epoch that early stopping selected. Because the standard deviation of samples bounded in $[0,1]$ cannot exceed $\sqrt{\bar p(1-\bar p)}$, much of this uncertainty is a function of the mean prediction. We recommend reporting the probability-based baseline whenever sampling-based uncertainty is proposed for triage.
+\keywords{Uncertainty \and Failure detection \and Monte-Carlo dropout \and Test-time augmentation \and Lung nodule \and Computer-aided detection}
+\end{abstract}
+
+\section{Introduction}
+Computer-aided detection (CAD) of pulmonary nodules combines a sensitive candidate generator with a false-positive (FP) reduction classifier that must reject the vessels, scars and pleural structures among several hundred candidates per scan~\cite{setio2017luna16,setio2016multiview}. Because the classifier will make errors, it is attractive to attach an uncertainty to each decision and refer the least certain ones to a radiologist. The two most common ways to obtain such an uncertainty without changing training are MC dropout~\cite{gal2016dropout} and TTA~\cite{wang2019tta}; both draw several predictions per input and use their spread.
+
+Work on failure detection in natural images has shown that this spread often does not detect errors better than the confidence of the classifier itself, the maximum softmax probability~\cite{hendrycks2017baseline,jaeger2023call}, and that uncertainty estimates degrade under dataset shift~\cite{ovadia2019trust}. For a binary FP-reduction classifier, the analogous baseline is the distance of the probability from the decision threshold. Whether sampling-based uncertainty adds anything beyond it has, to our knowledge, not been tested for nodule CAD, where class imbalance (about 484 negatives per positive in LUNA16) and the clinical operating range of 1--8 FPs per scan differ from natural-image benchmarks.
+
+\textbf{Contributions.} (i) A five-fold evaluation of TTA$\times$MC uncertainty against probability-based baselines over all LUNA16 candidates, with error detection, selective-prediction (risk--coverage) and operating-point triage metrics. (ii) Two direct tests of incremental value: the AUROC of the uncertainty within strata of equal probability, and an out-of-fold comparison of error models with and without it. (iii) Ablations of the sampling source (TTA only, MC only) and the architecture (four networks). (iv) Tests under dataset shift (an external screening cohort) and input corruption, and an analysis of the dependence on the selected checkpoint. (v) A simple explanation through the Bhatia--Davis bound. The detector and its main detection results are described in a companion paper~\cite{asim2026msgf}; this paper is about the uncertainty only.
+
+\section{Methods}
+\textbf{Data and protocol.} LUNA16~\cite{setio2017luna16} has 888 CT scans with 1{,}186 reference nodules and 754{,}975 candidates (1{,}557 positive). We used five-fold cross-validation over the official patient-disjoint subsets: each fold tests two subsets, uses one for early stopping and calibration, and trains on seven, so every candidate is scored once by a model that never saw its scan. Architecture and sampling ablations use a development fold (training subsets 0--7, validation 8, test 9; 88 scans, 75{,}924 candidates). For dataset shift we use the 6{,}163 annotated nodules of LUNA25~\cite{luna25protocol,luna25images}, low-dose screening CTs from the NLST with other scanners and protocols. For corruption, every scan of subset 9 was rescored after adding Gaussian noise (25, 50, 100\,HU) or removing every second or third slice.
+
+\textbf{Classifier and uncertainty.} The main network (MSGF-Net, 3.35\,M parameters) reads each candidate as a 32\,mm and a 48\,mm cube in three HU windows and has a classification head with dropout (0.3) and a diameter head~\cite{asim2026msgf}. Same-protocol baselines are a plain 3D CNN, a 2.5D ResNet-18 and a 3D ResNet-18~\cite{he2016resnet}. At test time the encoders are evaluated for the $V{=}8$ flip combinations and the dropout head is sampled $M{=}10$ times per view, giving 80 samples $s_i$. The prediction is the mean $\bar p$ and the uncertainty is $u=\mathrm{SD}(s_i)$. Platt scaling~\cite{platt1999} fitted on the validation subset maps $\bar p$ to the calibrated probability $p$; it is monotonic. ``TTA only'' uses 8 flips without dropout; ``MC only'' uses 10 dropout samples without flips.
+
+\textbf{Errors and scores.} A candidate is an error when $(p\ge0.5)\neq y$. We compare four scores for ranking errors: $u$; the probability margin $-|p-0.5|$; the entropy of a single-pass probability (development fold); and the normalised uncertainty $u/\sqrt{\bar p(1-\bar p)}$ (Sect.~\ref{sec:why}).
+
+\textbf{Metrics.} AUROC for error detection and the area under the risk--coverage curve (AURC; lower is better)~\cite{geifman2017selective}. \emph{Conditional AUROC}: candidates with $|p-0.5|<0.45$ are split into ten strata of equal margin, the AUROC of $u$ is computed in each stratum, and the strata are averaged with weights proportional to the number of error/non-error pairs. \emph{Incremental value}: two logistic models of the error indicator, one with features of $p$ ($|p-0.5|$, $\mathrm{logit}\,p$, $\mathrm{logit}^2 p$) and one that adds $\log u$, are fitted with scan-grouped five-fold cross-validation; we report the out-of-fold AUROC difference with a scan-bootstrap 95\% CI and a likelihood-ratio test. \emph{Operating-point triage}: at the probability thresholds that gave 1 and 8 FPs per scan on each fold's validation subset, the $k$ most uncertain displayed marks per scan are referred, compared with the marks closest to the threshold and with random marks. \emph{Shift}: AUROC of $u$ for separating LUNA25 nodules from LUNA16 nodules and for detecting LUNA25 misses; scan-level mean $u$ for separating corrupted from clean scans.
+
+\section{Results}
+\textbf{Error detection.} Pooled over the folds there are 849 errors at $p=0.5$ (278 FPs, 571 missed positive candidates). The uncertainty detects them with an AUROC of 0.915 (per fold 0.82--0.98); the margin $|p-0.5|$ reaches 0.996 (per fold 0.995--0.998) without any sampling (Table~\ref{tab:folds}, Fig.~\ref{fig:rc}). In the risk--coverage analysis the AURC is \pending{u vs margin vs oracle} (Table~\ref{tab:folds}).
+
+\begin{table}[t]
+\centering
+\caption{Error detection in five-fold cross-validation (all 888 scans). Epoch: checkpoint selected by early stopping on validation AUC. AURC $\times 10^{4}$.}
+\label{tab:folds}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+Fold & Epoch & Errors & Median $u$ & \multicolumn{2}{c}{AUROC} & \multicolumn{2}{c}{AURC} & Cond.\ AUROC $u$\\
+ & & & & $u$ & $|p{-}0.5|$ & $u$ & $|p{-}0.5|$ & \\
+\midrule
+1 & 20 & 132 & 0.0027 & 0.967 & 0.997 & \pending{} & \pending{} & \pending{}\\
+2 & 8 & 185 & 0.0185 & 0.889 & 0.996 & \pending{} & \pending{} & \pending{}\\
+3 & 13 & 171 & 0.0124 & 0.929 & 0.995 & \pending{} & \pending{} & \pending{}\\
+4 & 10 & 190 & 0.0249 & 0.819 & 0.997 & \pending{} & \pending{} & \pending{}\\
+5 & 23 & 171 & 0.0033 & 0.982 & 0.998 & \pending{} & \pending{} & \pending{}\\
+\midrule
+Pooled & & 849 & & 0.915 & 0.996 & \pending{} & \pending{} & \pending{}\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\textbf{Incremental value.} Within strata of equal margin, the uncertainty ranks errors with a weighted AUROC of \pending{value} (pooled CV). Adding $\log u$ to the model of $p$ changes the out-of-fold AUROC from \pending{a0} to \pending{a1} ($\Delta$ \pending{CI}; likelihood-ratio $p$ \pending{}).
+
+\textbf{Operating points.} At the 1 FP/scan threshold (4.1 displayed marks per scan), referring the most uncertain mark of each scan catches 27\% of the FP marks and refers 12\% of the TP marks; the mark closest to the threshold catches 28\% and refers 11\%, and a random mark 20\% and 23\%. At 8 FPs per scan (13.2 marks per scan) the shares of FP marks caught are 8.4\%, 8.5\% and 7.2\%.
+
+\textbf{Sampling source and architecture.} On the development fold (Table~\ref{tab:arch}), TTA alone gives an uncertainty AUROC of 0.955, MC dropout alone 0.980 and both together 0.971, against 0.998 for the margin. TTA raises detection (CPM 0.905 vs.\ 0.882 for MC dropout alone) but not error detection beyond $p$. The three other architectures show \pending{same pattern / exceptions}.
+
+\begin{table}[t]
+\centering
+\caption{Development fold (subset 9): sampling source and architecture. CPM = mean sensitivity at 1/8--8 FPs per scan. Single-pass entropy: \pending{}.}
+\label{tab:arch}
+\setlength{\tabcolsep}{4pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Network / sampling & CPM & Errors & \multicolumn{3}{c}{AUROC for errors} & Cond.\ AUROC $u$\\
+ & & & $u$ & $|p{-}0.5|$ & $u/\sqrt{\bar p(1-\bar p)}$ & \\
+\midrule
+MSGF-Net, TTA $\times$ MC & 0.903 & 89 & 0.971 & 0.998 & \pending{} & \pending{}\\
+MSGF-Net, TTA only & 0.905 & \pending{} & 0.955 & \pending{} & \pending{} & \pending{}\\
+MSGF-Net, MC only & 0.882 & \pending{} & 0.980 & \pending{} & \pending{} & \pending{}\\
+Plain 3D CNN, TTA $\times$ MC & 0.908 & \pending{} & \pending{} & \pending{} & \pending{} & \pending{}\\
+2.5D ResNet-18, TTA $\times$ MC & 0.861 & \pending{} & \pending{} & \pending{} & \pending{} & \pending{}\\
+3D ResNet-18, TTA $\times$ MC & 0.856 & \pending{} & \pending{} & \pending{} & \pending{} & \pending{}\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\figorbox{figures/risk_coverage_cv_pooled.png}{0.48\textwidth}\hfill
+\figorbox{figures/u_vs_p_cv_pooled.png}{0.48\textwidth}
+\caption{Five-fold CV, all LUNA16 candidates. Left: share of errors caught when candidates are referred in order of $u$ or of the margin $|p-0.5|$. Right: uncertainty against calibrated probability; errors at $p=0.5$ in orange. The uncertainty is largest where the probability is close to the threshold.}
+\label{fig:rc}
+\end{figure}
+
+\textbf{Checkpoint dependence.} The selected epoch differed between folds (8--23). Folds whose checkpoint came from epochs 8--13 had a 3.8--9.2 times higher median uncertainty than folds selected at epochs 20--23, and lower uncertainty AUROCs (0.82--0.93 vs.\ 0.97--0.98); the margin AUROC did not change (0.995--0.998). A second training run of the development model (10 epochs) shows the same mechanism for detection: the checkpoint kept by validation AUC reached CPM 0.763, its final epoch 0.848, and the first run 0.908.
+
+\textbf{Dataset shift.} On LUNA25 the median uncertainty of annotated nodules was \pending{} against \pending{} for LUNA16 nodules, and $u$ separated the two cohorts with an AUROC of \pending{} (low probability: \pending{}). Among LUNA25 nodules missed at the LUNA16 8 FP/scan threshold, $u$ detected misses with AUROC \pending{}, against \pending{} for the distance to the threshold.
+
+\textbf{Corrupted scans.} The mean uncertainty on true nodules stayed between 0.035 and 0.037 under all corruptions, although CPM fell from 0.883 to 0.664 with two thirds of the slices removed. The scan-level mean uncertainty separated corrupted from clean scans with AUROCs of \pending{per condition}.
+
+\section{Why the Uncertainty Follows the Probability}\label{sec:why}
+For any random variable bounded in $[0,1]$ with mean $\bar p$, the Bhatia--Davis inequality gives $\mathrm{Var}\le\bar p(1-\bar p)$, so $u\le\sqrt{\bar p(1-\bar p)}$. Samples of a sigmoid output are bounded in this way, and the bound peaks at $\bar p=0.5$, exactly where the errors at the decision threshold lie. The sampled spread is therefore large near the threshold and small far from it whatever its source, and a ranking by $u$ largely reproduces the ranking by the margin. Only the normalised part $u/\sqrt{\bar p(1-\bar p)}$ could carry new information; its AUROC for errors was \pending{}. Where training was short, the spread was larger everywhere and less concentrated near the threshold, which explains the lower uncertainty AUROCs of the early checkpoints.
+
+\section{Discussion and Conclusion}
+For this FP-reduction task, sampling-based uncertainty did not detect errors better than the calibrated probability, added \pending{little / no} information once the probability was known, did not flag corrupted scans, and \pending{did / did not} flag a new screening cohort. These findings agree with failure-detection benchmarks on natural images~\cite{jaeger2023call} and extend them to a medical detection setting with extreme class imbalance. TTA was still useful, but as an ensemble for detection accuracy (+0.023 CPM), not as an uncertainty. Limitations: one dataset family, one training run per fold, errors defined at a single threshold, and no deep ensembles or learned confidence scores, which may behave differently. We recommend that work proposing uncertainty-based triage for CAD report (a) the probability-margin baseline, (b) a conditional or incremental test, and (c) results at the operating points a radiologist would actually see.
+
+\bibliographystyle{splncs04}
+\bibliography{refs}
+\end{document}

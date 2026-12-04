@@ -1,0 +1,134 @@
+% Paper 4 - open-source system paper. IEEE conference format.
+% Red [PENDING: ...] = numbers from 41D_FINDER_ONLY.bat, 51_PAPER4_BENCHMARK.bat and the usability (SUS) study.
+\documentclass[conference]{IEEEtran}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit}
+\usepackage{cite}
+\usepackage[hidelinks]{hyperref}
+\newcommand{\pending}[1]{\textcolor{red}{[PENDING: #1]}}
+
+\begin{document}
+\title{LungScan AI: An Open-Source Pipeline from Raw Chest CT to a Radiologist-Released Report, with a Training-Free Candidate Finder and CPU-Only Deployment}
+
+\author{\IEEEauthorblockN{Abdullah Asim, Hussnain Khalid and Rabia Masood}
+\IEEEauthorblockA{Department of Computer Sciences, Bahria University Lahore Campus, Lahore, Pakistan\\
+abdullahasimnaawaz@gmail.com, hussnainkhalid421@gmail.com, rabiamasood.bulc@bahria.edu.pk}}
+\maketitle
+
+\begin{abstract}
+Published lung-nodule detectors are usually evaluated on pre-computed candidate lists and released, if at all, as training code. Hospitals with limited budgets need the whole chain: reading a new scan, finding candidates, classifying them, showing the result to a radiologist, and passing only approved findings to the patient. We describe LungScan AI, an open-source research prototype that covers this chain and runs without a GPU. A training-free candidate finder combines a robust lung mask for scans with a circular reconstruction field of view with Laplacian-of-Gaussian blob detection ranked by Hessian blobness. It reaches 92.4\% candidate recall on the development subset and \pending{recall} on the nine subsets it was not tuned on. Candidates are scored by a compact 3D network in two stages (a single pass for all, test-time augmentation only for the top candidates), which cut analysis time from about 4.5 minutes to 72 seconds per scan on a GPU with no loss of detection (end-to-end CPM 0.864 vs.\ 0.867), and to \pending{median} seconds on a \pending{laptop CPU}. A clinician workstation shows each mark with size, calibrated probability and heat-map; a radiologist confirms or rejects every mark and releases the study, and only then does a patient application show it, with an assistant grounded in the released report. The system is deployed with continuous integration to a CPU-only cloud container. In a usability test with \pending{n} clinicians it scored \pending{SUS}. Code, models and deployment files are public.
+\end{abstract}
+
+\begin{IEEEkeywords}
+lung cancer screening, computer-aided detection, open-source software, clinical decision support, human-in-the-loop, deployment
+\end{IEEEkeywords}
+
+\section{Introduction}
+Lung-cancer screening with low-dose CT lowers mortality~\cite{nlst2011}, but every scan must be searched for small nodules. Computer-aided detection (CAD) research on the LUNA16 benchmark~\cite{setio2017luna16} has produced strong false-positive (FP) reduction networks~\cite{setio2016multiview,dou2017multilevel,kim2019mgicnn}, and end-to-end detectors~\cite{ding2017accurate,baumgartner2021nndetection}. Most of this work stops at a CPM value computed on the challenge's own candidate list. To use a detector on a new scan, three further parts are needed: a candidate generator, an interface in which a radiologist can check and correct the output, and a controlled way to inform the patient. These parts are rarely described or released, and the GPU servers that most detectors assume are not available in many hospitals in low- and middle-income countries.
+
+This paper describes LungScan AI, an open-source prototype built around a compact FP-reduction network evaluated in a companion paper~\cite{asim2026msgf}. Its contributions are engineering ones: (1) a training-free candidate finder, with the two failure modes we found and fixed on real scans; (2) two-stage inference that makes CPU-only use practical; (3) a radiologist-in-the-loop workflow in which no AI output reaches a patient before release; and (4) a reproducible deployment with continuous integration to a CPU cloud container. We report candidate recall and end-to-end detection, runtime on GPU and CPU, software tests and a usability study, and we state what has not been evaluated.
+
+\section{System Overview}
+\begin{figure*}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[font=\footnotesize, node distance=5mm and 7mm,
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=9mm, inner sep=3pt, fill=#1},
+  box/.default=gray!8, ar/.style={-{Latex[length=2mm]}}]
+\node[box] (ct) {CT scan\\(DICOM / MetaImage)};
+\node[box=blue!8, right=of ct] (find) {Candidate finder\\lung mask, LoG,\\Hessian blobness};
+\node[box=blue!8, right=of find] (cls) {MSGF-Net\\two-stage scoring\\$p$, size, $u$};
+\node[box=blue!8, right=of cls] (nms) {Size-aware NMS\\heat-maps\\report draft};
+\node[box=orange!12, right=of nms] (rad) {Clinician workstation\\confirm / reject marks\\impression, release};
+\node[box=green!10, right=of rad] (pat) {Patient app\\released results only\\assistant, reminders};
+\draw[ar] (ct) -- (find); \draw[ar] (find) -- (cls); \draw[ar] (cls) -- (nms); \draw[ar] (nms) -- (rad); \draw[ar] (rad) -- node[above]{release} (pat);
+\node[draw, dashed, rounded corners, fit=(find)(cls)(nms), inner sep=4pt, label=below:{\scriptsize Python server (FastAPI, PyTorch, SQLite), Docker image, CPU or GPU}] {};
+\end{tikzpicture}}
+\caption{LungScan AI. A new scan passes through the candidate finder and the classifier on the server; a radiologist reviews every mark in the workstation and releases the study; only released studies reach the patient application.}
+\label{fig:system}
+\end{figure*}
+
+Fig.~\ref{fig:system} shows the components. A Python server (FastAPI, PyTorch, SQLite) runs the analysis and stores patients, studies, findings, users and an audit log; it exposes a token-authenticated REST API with 36 endpoints for the workstation and 11 for the patient side. The clinician workstation is a Flutter application (web and desktop); the patient application LungCare runs in the browser and on Android. One Docker image contains the server and the built web applications.
+
+\section{Analysis Pipeline}
+\subsection{Training-free candidate finder}
+The finder resamples a scan to 1\,mm, builds a lung mask, computes a multi-scale scale-normalised Laplacian-of-Gaussian (LoG) response ($\sigma=1.5$--8\,mm) and keeps local maxima inside the mask with HU $>-700$. Two failure modes appeared on real scans. First, many scans have a circular reconstruction field of view; after resampling, its padding forms a rim of air-like values that connects the lungs to the outside air, so a mask built from air components failed on about 25 of 88 scans. We remove the dilated padding before labelling, select lung components by size and mean density, fall back to a slice-wise ``air enclosed by the body'' criterion, and close the mask with a 10\,mm disk so that juxtapleural nodules stay inside. Second, ranking peaks by LoG response let bright vessel segments crowd out small nodules. Following Hessian-based blob filters~\cite{frangi1998vesselness,li2003selective}, peaks are ranked by LoG response times the blobness $\lambda_3/\lambda_1\in[0,1]$, 150 places are reserved for large blobs ($\sigma\ge4$\,mm), and 1{,}000 candidates are kept per scan. Neither step needs training data.
+
+\subsection{Classifier and two-stage scoring}
+Candidates are scored by MSGF-Net~\cite{asim2026msgf}, a 3.35\,M-parameter 3D network with a 32\,mm and a 48\,mm view, a calibrated probability and a diameter head. Full test-time augmentation (8 flips $\times$ 10 dropout samples) is the costly step. The server therefore scores all candidates once with a single pass and repeats full scoring only for the 150 highest-scoring candidates and any with probability $\ge0.05$.
+
+\subsection{Post-processing}
+Candidates are merged with a size-aware non-maximum suppression (a candidate is dropped when it lies within 6\,mm, or within half the estimated diameter, of a higher-scoring one). For each remaining mark above the threshold the server stores the calibrated probability, the estimated size and its size category, image crops and a Grad-CAM~\cite{selvaraju2017gradcam} overlay. The size category is not a Lung-RADS category, which also needs nodule type and growth~\cite{lungrads2022}. A malignancy estimate from a separate model is shown as a labelled research output.
+
+\section{Human-in-the-Loop Workflow}
+\textbf{Clinician workstation.} A radiologist opens a study, scrolls through the slices with marks overlaid, and for every mark sees the crops, heat-map, size and probability. Each mark must be confirmed or rejected; the radiologist can edit attributes and writes an impression. Only then can the study be released. Re-analysis, deletion and user management are logged. Roles separate administrators from doctors; sessions use HTTP-only cookies or bearer tokens.
+
+\textbf{Patient application.} A patient signs in with an access code issued by the doctor and sees only released studies, in plain language. An assistant built on a commercial large language model with tool use answers questions using only eleven tools: the patient's released results, general guideline summaries from an approved library, term explanations, reminders, a symptom diary (urgent symptoms are escalated) and messages to the doctor. It gives a follow-up date only when the radiologist has written one, and states that the doctor's instructions come first.
+
+\section{Deployment and Engineering}
+A GitHub Actions workflow builds the Flutter web application, assembles the server, builds and pushes the Docker image, and builds the Android application, which is published as a release. The image runs in Azure Container Apps on 4 vCPUs and 8\,GiB memory without a GPU; application data are mirrored to Azure Blob Storage so that they survive container restarts. The same image runs on a local PC with a GPU. Fourteen functional test cases covering sign-in, upload, analysis, review, release, the patient portal and recovery passed.
+
+\section{Evaluation}
+\subsection{Candidate recall and end-to-end detection}
+Table~\ref{tab:finder} shows how each fix changed recall and end-to-end CPM on the development subset (LUNA16 subset 9, 88 scans, 105 nodules), against the challenge candidate list. Because the finder was designed on this subset, we also ran it on subsets 0--8, each scored by a cross-validation model that never saw those scans.
+
+\begin{table}[t]
+\centering
+\caption{Candidate finder: recall by nodule diameter (mm) and end-to-end CPM. Development subset 9 unless stated.}
+\label{tab:finder}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Finder & 3--6 & 6--10 & 10--20 & $\ge$20 & Recall & CPM (95\% CI)\\
+\midrule
+v2 air-component mask & 18/45 & 16/34 & 16/20 & 6/6 & 0.533 & 0.529 (0.42--0.66)\\
+v3 + padding fix & 30/45 & 21/34 & 17/20 & 6/6 & 0.705 & 0.683 (0.55--0.82)\\
+v4 + body fallback & 34/45 & 22/34 & 17/20 & 6/6 & 0.752 & 0.721 (0.59--0.85)\\
+v5 + blobness ranking & 40/45 & 31/34 & 20/20 & 6/6 & 0.924 & 0.867 (0.80--0.92)\\
+\midrule
+v5, subsets 0--8 & \pending{} & \pending{} & \pending{} & \pending{} & \pending{} & \pending{}\\
+\midrule
+Challenge candidates & & & & & & 0.903 (0.84--0.96)\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Runtime}
+On an NVIDIA Quadro P4000, full scoring of every candidate took about 4.5 minutes per scan; two-stage scoring took 72\,s with CPM 0.864 (95\% CI 0.795--0.923) versus 0.867. In the 4-vCPU cloud container an analysis took 70--84\,s. On a laptop CPU (\pending{processor, RAM}), the median time over \pending{10} scans was \pending{s} (finder \pending{s}, scoring \pending{s}), with a peak memory of \pending{GB}; limited to 4 threads it was \pending{s} (Table~\ref{tab:runtime}).
+
+\begin{table}[t]
+\centering
+\caption{Runtime of one complete analysis (median over scans).}
+\label{tab:runtime}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Hardware & Finder & AI scoring & Total\\
+\midrule
+GPU, Quadro P4000, two-stage & \pending{} & \pending{} & 72\,s\\
+Cloud, 4 vCPU / 8\,GiB & -- & -- & 70--84\,s\\
+Laptop CPU, all threads & \pending{} & \pending{} & \pending{}\\
+Laptop CPU, 4 threads & \pending{} & \pending{} & \pending{}\\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Usability}
+\pending{n} clinicians (\pending{radiologists / doctors / final-year medical students}) completed a standard task: sign in, upload a scan, review the marks, confirm or reject each, write an impression and release the study, then open the patient view. They then filled in the ten-item System Usability Scale (SUS)~\cite{brooke1996sus}. The mean SUS was \pending{mean $\pm$ SD} (above 68 is usually read as above average~\cite{bangor2009sus}); median task time was \pending{minutes}. \pending{Main comments.} Participants took part voluntarily, used anonymised public LUNA16 scans and gave informed consent; \pending{ethics approval or exemption from the department}.
+
+\section{Limitations}
+This is a research prototype. It has not been tested in a reader study, so we cannot say whether it changes radiologists' accuracy or reading time; the usability study is small. The detector was trained on LUNA16 only and loses sensitivity on low-dose screening data from other scanners~\cite{asim2026msgf}. The Grad-CAM overlay and the malignancy estimate have not been validated. The assistant depends on a commercial language model; its answers are restricted by tools and a system prompt but were not evaluated systematically. The cloud deployment is a demonstration and has not undergone a security audit or regulatory review.
+
+\section{Conclusion}
+LungScan AI shows that the parts around a published nodule detector, from a training-free candidate finder to a release-gated patient view, can be built openly and run without a GPU. We hope the code helps groups with limited resources to test such systems with their own radiologists.
+
+\section*{Code Availability}
+\url{https://github.com/mabdullah52/FYP-Project} (code, trained model, Docker and workflow files).
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+\end{document}
