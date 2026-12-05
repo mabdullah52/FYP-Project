@@ -20,7 +20,7 @@ abdullahasimnaawaz@gmail.com, hussnainkhalid421@gmail.com, rabiamasood.bulc@bahr
 \maketitle
 
 \begin{abstract}
-Published lung-nodule detectors are usually evaluated on pre-computed candidate lists and released, if at all, as training code. Hospitals with limited budgets need the whole chain: reading a new scan, finding candidates, classifying them, showing the result to a radiologist, and passing only approved findings to the patient. We describe LungScan AI, an open-source research prototype that covers this chain and runs without a GPU. A training-free candidate finder combines a robust lung mask for scans with a circular reconstruction field of view with Laplacian-of-Gaussian blob detection ranked by Hessian blobness. It reaches 92.4\% candidate recall on the development subset and \pending{recall} on the nine subsets it was not tuned on. Candidates are scored by a compact 3D network in two stages (a single pass for all, test-time augmentation only for the top candidates), which cut analysis time from about 4.5 minutes to 72 seconds per scan on a GPU with no loss of detection (end-to-end CPM 0.864 vs.\ 0.867), and to \pending{median} seconds on a \pending{laptop CPU}. A clinician workstation shows each mark with size, calibrated probability and heat-map; a radiologist confirms or rejects every mark and releases the study, and only then does a patient application show it, with an assistant grounded in the released report. The system is deployed with continuous integration to a CPU-only cloud container. In a usability test with \pending{n} clinicians it scored \pending{SUS}. Code, models and deployment files are public.
+Published lung-nodule detectors are usually evaluated on pre-computed candidate lists and released, if at all, as training code. Hospitals with limited budgets need the whole chain: reading a new scan, finding candidates, classifying them, showing the result to a radiologist, and passing only approved findings to the patient. We describe LungScan AI, an open-source research prototype that covers this chain and runs without a GPU. A training-free candidate finder combines a robust lung mask for scans with a circular reconstruction field of view with Laplacian-of-Gaussian blob detection ranked by Hessian blobness. It reaches 92.4\% candidate recall on the development subset and \pending{recall} on the nine subsets it was not tuned on. Candidates are scored by a compact 3D network in two stages (a single pass for all, test-time augmentation only for the top candidates), which cut analysis time from about 4.5 minutes to 72 seconds per scan on a GPU with no loss of detection (end-to-end CPM 0.864 vs.\ 0.867), and to about 4 minutes on a 2-core laptop CPU from 2016, using about 0.5\,GB of memory. A clinician workstation shows each mark with size, calibrated probability and heat-map; a radiologist confirms or rejects every mark and releases the study, and only then does a patient application show it, with an assistant grounded in the released report. The system is deployed with continuous integration to a CPU-only cloud container. In a usability test with \pending{n} clinicians it scored \pending{SUS}. Code, models and deployment files are public.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -98,21 +98,21 @@ Challenge candidates & & & & & & 0.903 (0.84--0.96)\\
 \end{table}
 
 \subsection{Runtime}
-On an NVIDIA Quadro P4000, full scoring of every candidate took about 4.5 minutes per scan; two-stage scoring took 72\,s with CPM 0.864 (95\% CI 0.795--0.923) versus 0.867. In the 4-vCPU cloud container an analysis took 70--84\,s. On a laptop CPU (\pending{processor, RAM}), the median time over \pending{10} scans was \pending{s} (finder \pending{s}, scoring \pending{s}), with a peak memory of \pending{GB}; limited to 4 threads it was \pending{s} (Table~\ref{tab:runtime}).
+On an NVIDIA Quadro P4000, full scoring of every candidate took about 4.5 minutes per scan; two-stage scoring took 72\,s with CPM 0.864 (95\% CI 0.795--0.923) versus 0.867. In the 4-vCPU cloud container an analysis took 70--84\,s. On a laptop with a 6th-generation Intel Core CPU (2 cores, 4 threads, 16\,GB RAM, no GPU), the median analysis time over 10 scans of subset 9 was 277\,s with PyTorch's default 2 threads and 240\,s with all 4 threads (Table~\ref{tab:runtime}). Scoring the 1{,}000 candidates took most of this time (210\,s and 179\,s); the finder took a median of 43\,s (range over scans 24--67\,s), cutting patches 11\,s, and risk estimation and heat-maps up to 26\,s, depending on the number of findings. Resident memory after an analysis was about 0.5\,GB. A scan can therefore be analysed on an ordinary office computer in about 4--5 minutes, which is acceptable when scans are analysed while the radiologist works on other cases.
 
 \begin{table}[t]
 \centering
-\caption{Runtime of one complete analysis (median over scans).}
+\caption{Runtime of one complete analysis (median over scans; laptop: 10 scans of LUNA16 subset 9, 6th-generation Intel Core, 2 cores / 4 threads, 16\,GB RAM). Total includes loading, patch extraction and heat-maps.}
 \label{tab:runtime}
 \resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lccc@{}}
 \toprule
 Hardware & Finder & AI scoring & Total\\
 \midrule
-GPU, Quadro P4000, two-stage & \pending{} & \pending{} & 72\,s\\
+GPU, Quadro P4000, two-stage & -- & -- & 72\,s\\
 Cloud, 4 vCPU / 8\,GiB & -- & -- & 70--84\,s\\
-Laptop CPU, all threads & \pending{} & \pending{} & \pending{}\\
-Laptop CPU, 4 threads & \pending{} & \pending{} & \pending{}\\
+Laptop CPU, 2 threads (default) & 43\,s & 210\,s & 277\,s\\
+Laptop CPU, 4 threads & 42\,s & 179\,s & 240\,s\\
 \bottomrule
 \end{tabular}}
 \end{table}

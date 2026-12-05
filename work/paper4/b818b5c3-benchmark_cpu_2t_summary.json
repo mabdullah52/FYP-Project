@@ -1,0 +1,57 @@
+{
+ "machine": {
+  "platform": "Windows-10-10.0.19045-SP0",
+  "processor": "Intel64 Family 6 Model 78 Stepping 3, GenuineIntel",
+  "python": "3.14.6",
+  "logical_cpus": 4,
+  "ram_gb": 15.4,
+  "physical_cpus": 2,
+  "torch": "2.15.0+cpu",
+  "torch_threads": 2
+ },
+ "device": "cpu",
+ "n_scans": 10,
+ "load_model_s": 0.8,
+ "fast": {
+  "wall_s": {
+   "median": 276.73,
+   "p10": 254.923,
+   "p90": 308.57599999999996
+  },
+  "n_candidates": {
+   "median": 1000.0,
+   "p10": 1000.0,
+   "p90": 1000.0
+  },
+  "peak_rss_gb": {
+   "median": 0.47,
+   "p10": 0.448,
+   "p90": 0.492
+  },
+  "t_load_s": {
+   "median": 0.4,
+   "p10": 0.2,
+   "p90": 0.81
+  },
+  "t_candidate_finder_s": {
+   "median": 42.9,
+   "p10": 25.48,
+   "p90": 59.46
+  },
+  "t_patches_s": {
+   "median": 10.7,
+   "p10": 10.6,
+   "p90": 11.29
+  },
+  "t_ai_scoring_s": {
+   "median": 209.7,
+   "p10": 207.95,
+   "p90": 234.59
+  },
+  "t_risk_heatmaps_s": {
+   "median": 6.65,
+   "p10": 0.0,
+   "p90": 18.779999999999998
+  }
+ }
+}
