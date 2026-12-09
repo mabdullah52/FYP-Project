@@ -35,7 +35,9 @@ import config as C
 from luna_io import index_scans
 from metrics import froc_from_hits, per_scan_hits
 
-OUT = os.path.join(C.WORK_DIR, "revision")
+# CV_RUN picks which five-fold run is analysed: cv5_msgf (early stopping) or cv5_msgf_last (fixed 30 epochs)
+CV_RUN = os.environ.get("REV_CV_RUN", "cv5_msgf")
+OUT = os.path.join(C.WORK_DIR, "revision" if CV_RUN == "cv5_msgf" else f"revision_{CV_RUN}")
 warnings.filterwarnings("ignore")
 FOLDS = {1: ((0, 1), 2), 2: ((2, 3), 4), 3: ((4, 5), 6), 4: ((6, 7), 8), 5: ((8, 9), 0)}
 RNG = np.random.RandomState(0)
@@ -57,12 +59,12 @@ def load_sets(scan_index):
     sets = {}
     cv = []
     for k, (tests, val) in FOLDS.items():
-        parts = [read(P(f"cv5_msgf_f{k}", f"eval_subset{s}", "predictions.csv")) for s in tests]
+        parts = [read(P(f"{CV_RUN}_f{k}", f"eval_subset{s}", "predictions.csv")) for s in tests]
         if any(p is None for p in parts):
             continue
         df = pd.concat(parts, ignore_index=True)
         df["fold"] = k
-        sets[f"fold{k}"] = dict(test=df, val=read(P(f"cv5_msgf_f{k}", f"eval_subset{val}", "predictions.csv")))
+        sets[f"fold{k}"] = dict(test=df, val=read(P(f"{CV_RUN}_f{k}", f"eval_subset{val}", "predictions.csv")))
         cv.append(k)
     if cv:
         sets["cv_pooled"] = dict(test=pd.concat([sets[f"fold{k}"]["test"] for k in cv], ignore_index=True), val=None)
