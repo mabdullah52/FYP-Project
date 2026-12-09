@@ -20,7 +20,7 @@ abdullahasimnaawaz@gmail.com, hussnainkhalid421@gmail.com, rabiamasood.bulc@bahr
 \maketitle
 
 \begin{abstract}
-Published lung-nodule detectors are usually evaluated on pre-computed candidate lists and released, if at all, as training code. Hospitals with limited budgets need the whole chain: reading a new scan, finding candidates, classifying them, showing the result to a radiologist, and passing only approved findings to the patient. We describe LungScan AI, an open-source research prototype that covers this chain and runs without a GPU. A training-free candidate finder combines a robust lung mask for scans with a circular reconstruction field of view with Laplacian-of-Gaussian blob detection ranked by Hessian blobness. It reaches 92.4\% candidate recall on the development subset and \pending{recall} on the nine subsets it was not tuned on. Candidates are scored by a compact 3D network in two stages (a single pass for all, test-time augmentation only for the top candidates), which cut analysis time from about 4.5 minutes to 72 seconds per scan on a GPU with no loss of detection (end-to-end CPM 0.864 vs.\ 0.867), and to about 4 minutes on a 2-core laptop CPU from 2016, using about 0.5\,GB of memory. A clinician workstation shows each mark with size, calibrated probability and heat-map; a radiologist confirms or rejects every mark and releases the study, and only then does a patient application show it, with an assistant grounded in the released report. The system is deployed with continuous integration to a CPU-only cloud container. In a usability test with \pending{n} clinicians it scored \pending{SUS}. Code, models and deployment files are public.
+Published lung-nodule detectors are usually evaluated on pre-computed candidate lists and released, if at all, as training code. Hospitals with limited budgets need the whole chain: reading a new scan, finding candidates, classifying them, showing the result to a radiologist, and passing only approved findings to the patient. We describe LungScan AI, an open-source research prototype that covers this chain and runs without a GPU. A training-free candidate finder combines a robust lung mask for scans with a circular reconstruction field of view with Laplacian-of-Gaussian blob detection ranked by Hessian blobness. It reaches 92.4\% candidate recall on the development subset and 93.5\% on the nine subsets it was not tuned on (800 scans, end-to-end CPM 0.858). Candidates are scored by a compact 3D network in two stages (a single pass for all, test-time augmentation only for the top candidates), which cut analysis time from about 4.5 minutes to 72 seconds per scan on a GPU with no loss of detection (end-to-end CPM 0.864 vs.\ 0.867), and to about 4 minutes on a 2-core laptop CPU from 2016, using about 0.5\,GB of memory. A clinician workstation shows each mark with size, calibrated probability and heat-map; a radiologist confirms or rejects every mark and releases the study, and only then does a patient application show it, with an assistant grounded in the released report. The system is deployed with continuous integration to a CPU-only cloud container. In a usability test with \pending{n} clinicians it scored \pending{SUS}. Code, models and deployment files are public.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -74,7 +74,7 @@ A GitHub Actions workflow builds the Flutter web application, assembles the serv
 
 \section{Evaluation}
 \subsection{Candidate recall and end-to-end detection}
-Table~\ref{tab:finder} shows how each fix changed recall and end-to-end CPM on the development subset (LUNA16 subset 9, 88 scans, 105 nodules), against the challenge candidate list. Because the finder was designed on this subset, we also ran it on subsets 0--8, each scored by a cross-validation model that never saw those scans.
+Table~\ref{tab:finder} shows how each fix changed recall and end-to-end CPM on the development subset (LUNA16 subset 9, 88 scans, 105 nodules), against the challenge candidate list. Because the finder was designed on this subset, we also ran it on subsets 0--8, each scored by a cross-validation model that never saw those scans. There it reached 93.5\% of 1{,}081 nodules over 800 scans and an end-to-end CPM of 0.858 (95\% CI 0.838--0.881; per subset 0.847--0.878), 0.009 below the tuned subset, so the design did not noticeably overfit it. Subset 8 was scored by the development model, which had used that subset for checkpoint selection and calibration.
 
 \begin{table}[t]
 \centering
@@ -90,7 +90,7 @@ v3 + padding fix & 30/45 & 21/34 & 17/20 & 6/6 & 0.705 & 0.683 (0.55--0.82)\\
 v4 + body fallback & 34/45 & 22/34 & 17/20 & 6/6 & 0.752 & 0.721 (0.59--0.85)\\
 v5 + blobness ranking & 40/45 & 31/34 & 20/20 & 6/6 & 0.924 & 0.867 (0.80--0.92)\\
 \midrule
-v5, subsets 0--8 & \pending{} & \pending{} & \pending{} & \pending{} & \pending{} & \pending{}\\
+v5, subsets 0--8 & 419/457 & 349/369 & 202/211 & 41/44 & 0.935 & 0.858 (0.84--0.88)\\
 \midrule
 Challenge candidates & & & & & & 0.903 (0.84--0.96)\\
 \bottomrule

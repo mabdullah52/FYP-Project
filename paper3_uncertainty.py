@@ -34,9 +34,12 @@ from sklearn.metrics import roc_auc_score
 import config as C
 
 warnings.filterwarnings("ignore")
-OUT = os.path.join(C.WORK_DIR, "paper3")
+# P3_CV_RUN picks the five-fold run: cv5_msgf (early stopping) or cv5_msgf_last (fixed 30 epochs)
+CV_RUN = os.environ.get("P3_CV_RUN", "cv5_msgf")
+OUT = os.path.join(C.WORK_DIR, "paper3" if CV_RUN == "cv5_msgf" else f"paper3_{CV_RUN}")
 FOLDS = {1: (0, 1), 2: (2, 3), 3: (4, 5), 4: (6, 7), 5: (8, 9)}
-EPOCHS = {1: 20, 2: 8, 3: 13, 4: 10, 5: 23}       # epochs selected by early stopping (cv5 logs)
+EPOCHS = ({1: 20, 2: 8, 3: 13, 4: 10, 5: 23} if CV_RUN == "cv5_msgf"   # epochs selected by early stopping (cv5 logs)
+          else {k: 30 for k in range(1, 6)})                          # fixed length: final epoch
 RNG = np.random.RandomState(0)
 EPS = 1e-6
 N_BOOT = 300
@@ -64,7 +67,7 @@ def logit(p):
 def load():
     sets = {}
     for k, subs in FOLDS.items():
-        parts = [read(P(f"cv5_msgf_f{k}", f"eval_subset{s}", "predictions.csv")) for s in subs]
+        parts = [read(P(f"{CV_RUN}_f{k}", f"eval_subset{s}", "predictions.csv")) for s in subs]
         if all(x is not None for x in parts):
             sets[f"cv_fold{k}"] = pd.concat(parts, ignore_index=True)
     if sets:
