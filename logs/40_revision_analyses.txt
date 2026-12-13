@@ -1,0 +1,71 @@
+
+===== revision_analyses.py =====
+Traceback (most recent call last):
+  File "E:\FYP\lungscan_backup\lungscan_backup\lungscan\revision_analyses.py", line 549, in <module>
+    main()
+    ~~~~^^
+  File "E:\FYP\lungscan_backup\lungscan_backup\lungscan\revision_analyses.py", line 508, in main
+    ann = pd.read_csv(C.ANNOTATIONS_CSV)
+  File "E:\FYP\lungscan_backup\lungscan_backup\lungscan\lungenv\Lib\site-packages\pandas\io\parsers\readers.py", line 1866, in read_csv
+    return _read(filepath_or_buffer, kwds)
+  File "E:\FYP\lungscan_backup\lungscan_backup\lungscan\lungenv\Lib\site-packages\pandas\io\parsers\readers.py", line 423, in _read
+    parser = TextFileReader(filepath_or_buffer, **kwds)
+  File "E:\FYP\lungscan_backup\lungscan_backup\lungscan\lungenv\Lib\site-packages\pandas\io\parsers\readers.py", line 2721, in __init__
+    self._engine = self._make_engine(f, self.engine)
+                   ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "E:\FYP\lungscan_backup\lungscan_backup\lungscan\lungenv\Lib\site-packages\pandas\io\parsers\readers.py", line 2988, in _make_engine
+    self.handles = get_handle(
+                   ~~~~~~~~~~^
+        f,
+        ^^
+    ...<6 lines>...
+        storage_options=self.options.get("storage_options", None),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "E:\FYP\lungscan_backup\lungscan_backup\lungscan\lungenv\Lib\site-packages\pandas\io\common.py", line 948, in get_handle
+    handle = open(handle, ioargs.mode)
+FileNotFoundError: [Errno 2] No such file or directory: './LUNA16\\annotations.csv'
+!!! exit code 1 
+
+===== revision_analyses.py =====
+prediction sets found: development
+
+== development: calibration
+== development: triage
+== development: size and gate (per nodule)
+
+== LUNA25 subgroups
+!! LUNA25 skipped: IndexError: index -1 is out of bounds for axis 0 with size 0
+Traceback (most recent call last):
+  File "E:\FYP\lungscan_backup\lungscan_backup\lungscan\revision_analyses.py", line 498, in safe
+    return fn(*a)
+  File "E:\FYP\lungscan_backup\lungscan_backup\lungscan\revision_analyses.py", line 383, in luna25
+    ci95=[float(np.percentile(vals, 2.5)), float(np.percentile(vals, 97.5))])
+                ~~~~~~~~~~~~~^^^^^^^^^^^
+  File "E:\FYP\lungscan_backup\lungscan_backup\lungscan\lungenv\Lib\site-packages\numpy\lib\_function_base_impl.py", line 4259, in percentile
+    return _quantile_unchecked(
+        a, q, axis, out, overwrite_input, method, keepdims, weights, weak_q)
+  File "E:\FYP\lungscan_backup\lungscan_backup\lungscan\lungenv\Lib\site-packages\numpy\lib\_function_base_impl.py", line 4523, in _quantile_unchecked
+    return _ureduce(a,
+                    func=_quantile_ureduce_func,
+    ...<6 lines>...
+                    method=method,
+                    weak_q=weak_q)
+  File "E:\FYP\lungscan_backup\lungscan_backup\lungscan\lungenv\Lib\site-packages\numpy\lib\_function_base_impl.py", line 3893, in _ureduce
+    r = func(a, **kwargs)
+  File "E:\FYP\lungscan_backup\lungscan_backup\lungscan\lungenv\Lib\site-packages\numpy\lib\_function_base_impl.py", line 4682, in _quantile_ureduce_func
+    result = _quantile(arr,
+                       quantiles=q,
+    ...<3 lines>...
+                       weights=wgt,
+                       weak_q=weak_q)
+  File "E:\FYP\lungscan_backup\lungscan_backup\lungscan\lungenv\Lib\site-packages\numpy\lib\_function_base_impl.py", line 4806, in _quantile
+    slices_having_nans = np.isnan(arr[-1, ...])
+                                  ~~~^^^^^^^^^
+IndexError: index -1 is out of bounds for axis 0 with size 0
+== finder on subsets it was not tuned on
+== seeds, architectures, TTA vs MC
+
+DONE -> ./work\revision
+Send the whole folder  work\revision  (it is small).
