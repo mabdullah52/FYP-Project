@@ -1,0 +1,164 @@
+
+===== paper4_benchmark.py --n 10 --device cpu =====
+10 scans of subset 9 on cpu (cpu_2t)
+analysis timing: {'load_s': 0.3, 'candidate_finder_s': 58.6, 'patches_s': 10.6, 'ai_scoring_s': 207.5, 'risk_heatmaps_s': 18.0}
+  1/10 fast: 295.0 s  {'load_s': 0.3, 'candidate_finder_s': 58.6, 'patches_s': 10.6, 'ai_scoring_s': 207.5, 'risk_heatmaps_s': 18.0}
+analysis timing: {'load_s': 0.7, 'candidate_finder_s': 23.5, 'patches_s': 10.9, 'ai_scoring_s': 209.9, 'risk_heatmaps_s': 6.0}
+  2/10 fast: 251.1 s  {'load_s': 0.7, 'candidate_finder_s': 23.5, 'patches_s': 10.9, 'ai_scoring_s': 209.9, 'risk_heatmaps_s': 6.0}
+analysis timing: {'load_s': 0.2, 'candidate_finder_s': 67.2, 'patches_s': 14.8, 'ai_scoring_s': 233.3, 'risk_heatmaps_s': 25.8}
+  3/10 fast: 341.3 s  {'load_s': 0.2, 'candidate_finder_s': 67.2, 'patches_s': 14.8, 'ai_scoring_s': 233.3, 'risk_heatmaps_s': 25.8}
+analysis timing: {'load_s': 0.9, 'candidate_finder_s': 25.7, 'patches_s': 10.9, 'ai_scoring_s': 211.7, 'risk_heatmaps_s': 7.1}
+  4/10 fast: 256.3 s  {'load_s': 0.9, 'candidate_finder_s': 25.7, 'patches_s': 10.9, 'ai_scoring_s': 211.7, 'risk_heatmaps_s': 7.1}
+analysis timing: {'load_s': 0.4, 'candidate_finder_s': 34.1, 'patches_s': 10.7, 'ai_scoring_s': 210.1, 'risk_heatmaps_s': 0.0}
+  5/10 fast: 255.4 s  {'load_s': 0.4, 'candidate_finder_s': 34.1, 'patches_s': 10.7, 'ai_scoring_s': 210.1, 'risk_heatmaps_s': 0.0}
+analysis timing: {'load_s': 0.2, 'candidate_finder_s': 44.4, 'patches_s': 10.6, 'ai_scoring_s': 209.5, 'risk_heatmaps_s': 0.0}
+  6/10 fast: 264.9 s  {'load_s': 0.2, 'candidate_finder_s': 44.4, 'patches_s': 10.6, 'ai_scoring_s': 209.5, 'risk_heatmaps_s': 0.0}
+analysis timing: {'load_s': 0.2, 'candidate_finder_s': 57.0, 'patches_s': 10.6, 'ai_scoring_s': 208.4, 'risk_heatmaps_s': 6.2}
+  7/10 fast: 282.5 s  {'load_s': 0.2, 'candidate_finder_s': 57.0, 'patches_s': 10.6, 'ai_scoring_s': 208.4, 'risk_heatmaps_s': 6.2}
+analysis timing: {'load_s': 0.8, 'candidate_finder_s': 41.4, 'patches_s': 10.7, 'ai_scoring_s': 208.0, 'risk_heatmaps_s': 10.2}
+  8/10 fast: 271.2 s  {'load_s': 0.8, 'candidate_finder_s': 41.4, 'patches_s': 10.7, 'ai_scoring_s': 208.0, 'risk_heatmaps_s': 10.2}
+analysis timing: {'load_s': 0.6, 'candidate_finder_s': 41.2, 'patches_s': 10.7, 'ai_scoring_s': 246.2, 'risk_heatmaps_s': 6.2}
+  9/10 fast: 304.9 s  {'load_s': 0.6, 'candidate_finder_s': 41.2, 'patches_s': 10.7, 'ai_scoring_s': 246.2, 'risk_heatmaps_s': 6.2}
+analysis timing: {'load_s': 0.4, 'candidate_finder_s': 45.6, 'patches_s': 10.6, 'ai_scoring_s': 209.3, 'risk_heatmaps_s': 16.2}
+  10/10 fast: 282.3 s  {'load_s': 0.4, 'candidate_finder_s': 45.6, 'patches_s': 10.6, 'ai_scoring_s': 209.3, 'risk_heatmaps_s': 16.2}
+{
+ "machine": {
+  "platform": "Windows-10-10.0.19045-SP0",
+  "processor": "Intel64 Family 6 Model 78 Stepping 3, GenuineIntel",
+  "python": "3.14.6",
+  "logical_cpus": 4,
+  "ram_gb": 15.4,
+  "physical_cpus": 2,
+  "torch": "2.15.0+cpu",
+  "torch_threads": 2
+ },
+ "device": "cpu",
+ "n_scans": 10,
+ "load_model_s": 0.8,
+ "fast": {
+  "wall_s": {
+   "median": 276.73,
+   "p10": 254.923,
+   "p90": 308.57599999999996
+  },
+  "n_candidates": {
+   "median": 1000.0,
+   "p10": 1000.0,
+   "p90": 1000.0
+  },
+  "peak_rss_gb": {
+   "median": 0.47,
+   "p10": 0.448,
+   "p90": 0.492
+  },
+  "t_load_s": {
+   "median": 0.4,
+   "p10": 0.2,
+   "p90": 0.81
+  },
+  "t_candidate_finder_s": {
+   "median": 42.9,
+   "p10": 25.48,
+   "p90": 59.46
+  },
+  "t_patches_s": {
+   "median": 10.7,
+   "p10": 10.6,
+   "p90": 11.29
+  },
+  "t_ai_scoring_s": {
+   "median": 209.7,
+   "p10": 207.95,
+   "p90": 234.59
+  },
+  "t_risk_heatmaps_s": {
+   "median": 6.65,
+   "p10": 0.0,
+   "p90": 18.779999999999998
+  }
+ }
+}
+
+DONE -> send the folder ./work\paper4
+
+===== paper4_benchmark.py --n 10 --device cpu --threads 4 =====
+10 scans of subset 9 on cpu (cpu_4t)
+analysis timing: {'load_s': 0.2, 'candidate_finder_s': 58.4, 'patches_s': 10.6, 'ai_scoring_s': 178.3, 'risk_heatmaps_s': 19.0}
+  1/10 fast: 266.4 s  {'load_s': 0.2, 'candidate_finder_s': 58.4, 'patches_s': 10.6, 'ai_scoring_s': 178.3, 'risk_heatmaps_s': 19.0}
+analysis timing: {'load_s': 0.4, 'candidate_finder_s': 25.2, 'patches_s': 11.3, 'ai_scoring_s': 185.8, 'risk_heatmaps_s': 5.7}
+  2/10 fast: 228.4 s  {'load_s': 0.4, 'candidate_finder_s': 25.2, 'patches_s': 11.3, 'ai_scoring_s': 185.8, 'risk_heatmaps_s': 5.7}
+analysis timing: {'load_s': 0.1, 'candidate_finder_s': 38.5, 'patches_s': 11.4, 'ai_scoring_s': 182.7, 'risk_heatmaps_s': 23.5}
+  3/10 fast: 256.2 s  {'load_s': 0.1, 'candidate_finder_s': 38.5, 'patches_s': 11.4, 'ai_scoring_s': 182.7, 'risk_heatmaps_s': 23.5}
+analysis timing: {'load_s': 0.4, 'candidate_finder_s': 26.0, 'patches_s': 11.0, 'ai_scoring_s': 180.0, 'risk_heatmaps_s': 6.4}
+  4/10 fast: 223.9 s  {'load_s': 0.4, 'candidate_finder_s': 26.0, 'patches_s': 11.0, 'ai_scoring_s': 180.0, 'risk_heatmaps_s': 6.4}
+analysis timing: {'load_s': 0.2, 'candidate_finder_s': 34.3, 'patches_s': 10.9, 'ai_scoring_s': 180.5, 'risk_heatmaps_s': 0.0}
+  5/10 fast: 226.0 s  {'load_s': 0.2, 'candidate_finder_s': 34.3, 'patches_s': 10.9, 'ai_scoring_s': 180.5, 'risk_heatmaps_s': 0.0}
+analysis timing: {'load_s': 0.1, 'candidate_finder_s': 45.0, 'patches_s': 10.8, 'ai_scoring_s': 178.5, 'risk_heatmaps_s': 0.0}
+  6/10 fast: 234.5 s  {'load_s': 0.1, 'candidate_finder_s': 45.0, 'patches_s': 10.8, 'ai_scoring_s': 178.5, 'risk_heatmaps_s': 0.0}
+analysis timing: {'load_s': 0.1, 'candidate_finder_s': 57.7, 'patches_s': 10.7, 'ai_scoring_s': 178.9, 'risk_heatmaps_s': 6.2}
+  7/10 fast: 253.7 s  {'load_s': 0.1, 'candidate_finder_s': 57.7, 'patches_s': 10.7, 'ai_scoring_s': 178.9, 'risk_heatmaps_s': 6.2}
+analysis timing: {'load_s': 0.5, 'candidate_finder_s': 42.7, 'patches_s': 10.8, 'ai_scoring_s': 178.2, 'risk_heatmaps_s': 9.6}
+  8/10 fast: 241.9 s  {'load_s': 0.5, 'candidate_finder_s': 42.7, 'patches_s': 10.8, 'ai_scoring_s': 178.2, 'risk_heatmaps_s': 9.6}
+analysis timing: {'load_s': 0.2, 'candidate_finder_s': 42.0, 'patches_s': 10.9, 'ai_scoring_s': 178.9, 'risk_heatmaps_s': 6.0}
+  9/10 fast: 237.9 s  {'load_s': 0.2, 'candidate_finder_s': 42.0, 'patches_s': 10.9, 'ai_scoring_s': 178.9, 'risk_heatmaps_s': 6.0}
+analysis timing: {'load_s': 0.2, 'candidate_finder_s': 45.9, 'patches_s': 10.8, 'ai_scoring_s': 179.3, 'risk_heatmaps_s': 15.0}
+  10/10 fast: 251.3 s  {'load_s': 0.2, 'candidate_finder_s': 45.9, 'patches_s': 10.8, 'ai_scoring_s': 179.3, 'risk_heatmaps_s': 15.0}
+{
+ "machine": {
+  "platform": "Windows-10-10.0.19045-SP0",
+  "processor": "Intel64 Family 6 Model 78 Stepping 3, GenuineIntel",
+  "python": "3.14.6",
+  "logical_cpus": 4,
+  "ram_gb": 15.4,
+  "physical_cpus": 2,
+  "torch": "2.15.0+cpu",
+  "torch_threads": 4
+ },
+ "device": "cpu",
+ "n_scans": 10,
+ "load_model_s": 0.5,
+ "fast": {
+  "wall_s": {
+   "median": 239.88,
+   "p10": 225.77599999999998,
+   "p90": 257.249
+  },
+  "n_candidates": {
+   "median": 1000.0,
+   "p10": 1000.0,
+   "p90": 1000.0
+  },
+  "peak_rss_gb": {
+   "median": 0.48,
+   "p10": 0.458,
+   "p90": 0.51
+  },
+  "t_load_s": {
+   "median": 0.2,
+   "p10": 0.1,
+   "p90": 0.41
+  },
+  "t_candidate_finder_s": {
+   "median": 42.35,
+   "p10": 25.92,
+   "p90": 57.77
+  },
+  "t_patches_s": {
+   "median": 10.850000000000001,
+   "p10": 10.69,
+   "p90": 11.31
+  },
+  "t_ai_scoring_s": {
+   "median": 179.10000000000002,
+   "p10": 178.29000000000002,
+   "p90": 183.01
+  },
+  "t_risk_heatmaps_s": {
+   "median": 6.300000000000001,
+   "p10": 0.0,
+   "p90": 19.45
+  }
+ }
+}
+
+DONE -> send the folder ./work\paper4

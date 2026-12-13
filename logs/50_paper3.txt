@@ -1,0 +1,12 @@
+
+===== paper3_uncertainty.py =====
+prediction sets: dev_msgf_tta_mc, dev_cnn3d, dev_resnet3d18, dev_resnet25d, dev_msgf_single_pass
+== dev_msgf_tta_mc
+== dev_cnn3d
+== dev_resnet3d18
+== dev_resnet25d
+== domain shift (LUNA25)
+== corrupted scans
+
+DONE -> ./work\paper3 
+Send the whole folder work\paper3
